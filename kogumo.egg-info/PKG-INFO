@@ -1,0 +1,17 @@
+Metadata-Version: 2.4
+Name: kogumo
+Version: 1.0.0
+Summary: Kogumo: nano-scale tabular foundation models for regression (micro 3.67M to zepto 0.18M params, 99-quantile in-context learning)
+License: Apache-2.0
+Requires-Python: >=3.11
+License-File: LICENSE
+License-File: NOTICE
+Requires-Dist: torch>=2.9
+Requires-Dist: huggingface_hub
+Requires-Dist: structured-data-models @ git+https://github.com/NVIDIA/structured-data-models.git@adc3c317aca0839b9dabf4684e576454f8a4412a
+Provides-Extra: examples
+Requires-Dist: scikit-learn; extra == "examples"
+Requires-Dist: pandas; extra == "examples"
+Provides-Extra: test
+Requires-Dist: pytest; extra == "test"
+Dynamic: license-file

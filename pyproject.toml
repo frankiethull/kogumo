@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kogumo"
+version = "1.0.0"
+description = "Kogumo: nano-scale tabular foundation models for regression (micro 3.67M to zepto 0.18M params, 99-quantile in-context learning)"
+requires-python = ">=3.11"
+license = {text = "Apache-2.0"}
+dependencies = [
+    "torch>=2.9",
+    "huggingface_hub",
+    "structured-data-models @ git+https://github.com/NVIDIA/structured-data-models.git@adc3c317aca0839b9dabf4684e576454f8a4412a",
+]
+
+[project.optional-dependencies]
+examples = ["scikit-learn", "pandas"]
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["kogumo*"]

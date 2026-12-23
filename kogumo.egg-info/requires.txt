@@ -1,0 +1,10 @@
+torch>=2.9
+huggingface_hub
+structured-data-models @ git+https://github.com/NVIDIA/structured-data-models.git@adc3c317aca0839b9dabf4684e576454f8a4412a
+
+[examples]
+scikit-learn
+pandas
+
+[test]
+pytest
