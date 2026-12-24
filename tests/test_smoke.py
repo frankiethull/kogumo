@@ -5,13 +5,16 @@ import pandas as pd
 import pytest
 import torch
 
-from kogumo import NanoKumoTabular, count_params
+from kogumo import HF_REPOS, TIERS, NanoKumoTabular, count_params
 from kogumo.model import QUANTILE_COLUMNS, build_regressor, pinball_loss
 
 
 def test_param_counts():
     assert 3e6 < count_params("micro") < 4.5e6
     assert 0.1e6 < count_params("zepto") < 0.3e6
+    assert 0.3e6 < count_params("atto") < 0.4e6
+    assert TIERS == ("micro", "nano", "pico", "femto", "atto", "zepto")
+    assert HF_REPOS["atto"] == "Nanite-Labs/nanites-kogumo-atto-tabular"
     assert len(QUANTILE_COLUMNS) == 99
 
 
