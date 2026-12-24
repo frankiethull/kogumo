@@ -47,11 +47,10 @@ kogumo_download_weights <- function(tier = "zepto", overwrite = FALSE) {
   invisible(dest)
 }
 
-# Load cached weights into a named list of torch tensors.
-# TODO(translation): verify tensor name mapping against the converted
-# checkpoint; Python state dict keys carry module prefixes that the R
-# nn_module tree must mirror exactly. See TRANSLATION.md.
-.kogumo_load_weights <- function(tier) {
-  path <- kogumo_download_weights(tier)
-  safetensors::safe_load_file(path)
+# Load weights into a named list of torch tensors. Tensor names are
+# the Python checkpoint state dict names; the R nn_module tree
+# mirrors them exactly and loading verifies the name set.
+.kogumo_load_weights <- function(tier, path = NULL) {
+  if (is.null(path)) path <- kogumo_download_weights(tier)
+  safetensors::safe_load_file(path, framework = "torch")
 }

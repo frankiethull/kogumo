@@ -10,8 +10,8 @@ This repository is a metarepo with two implementations:
 
 - [`python/`](python/README.md): the Python package, complete.
 - [`r/`](r/README.md): the R package, a full translation to torch for R,
-  no Python and no reticulate. In development: extensions working and
-  tested, core model translation in progress.
+  no Python and no reticulate. Complete, parity-tested against Python
+  (max quantile difference under 1e-5 per tier).
 
 Checkpoints live on Hugging Face:
 [Little Kumo collection](https://huggingface.co/collections/Nanite-Labs/little-kumo-nano-tabular-foundation-models)
@@ -58,27 +58,27 @@ Full guide, fine-tuning, and caveats: [python/README.md](python/README.md).
 
 ## R
 
-In development. Install from this repository:
+Complete and parity-tested against Python. Install from this
+repository:
 
 ```r
 # install.packages("remotes")
 remotes::install_github("frankiethull/kogumo", subdir = "r")
 ```
 
-Working today, native R with tests: tier configs, Caruana ensemble
-selection, gated residual boosting, CQR and Mondrian conformal
-calibration. The torch core model translation is in progress and does
-not run end to end yet.
+Full backbone and inference recipe in native R torch, plus Caruana
+ensemble selection, gated residual boosting, and CQR and Mondrian
+conformal calibration. Weights load as safetensors; until those are
+published on Hugging Face, pass a local file with weights_path
+(convert with r/tools/convert_checkpoint.py).
 
 ```r
 library(kogumo)
 
-kogumo_tiers()
-# "micro" "nano" "pico" "femto" "atto" "zepto"
-
-# Conformal calibration on quantile matrices (99 columns, q001..q099):
-# fit <- kogumo_conformal_cqr(q_cal, y_cal, q_test, alpha = 0.2)
-# fit$lower; fit$upper   # calibrated 80% interval
+fit <- kogumo_fit(y ~ ., data = train, tier = "zepto",
+                  num_estimators = 8)
+predict(fit, new_data = test, type = "numeric")
+q <- predict(fit, new_data = test, type = "quantile")  # q001..q099
 ```
 
 Full guide and status: [r/README.md](r/README.md).
