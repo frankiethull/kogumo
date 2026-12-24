@@ -4,3 +4,11 @@ build/
 dist/
 *.egg-info/
 .pytest_cache/
+.Rhistory
+.RData
+.Rproj.user/
+*.Rcheck/
+r/*.tar.gz
+python/build/
+python/dist/
+python/*.egg-info/

@@ -1,0 +1,151 @@
+# Kogumo: a suite of little Kumo tabular foundation models
+
+Nano-scale tabular foundation models for **regression**, shrunk from NVIDIA's
+KumoTabular (arXiv:2611.23001) down to **0.18M to 3.67M parameters**. Each tier
+predicts 99 quantiles of the target in a single in-context forward pass,
+no per-dataset training. Tiers: **micro** (3.67M) · **nano** (2.22M) ·
+**pico** (0.72M) · **femto** (0.40M) · **atto** (0.35M, distilled) ·
+**zepto** (0.18M, distilled).
+
+Code Apache-2.0 (see `LICENSE`). Checkpoints Apache-2.0, hosted at
+[nanite-labs on Hugging Face](https://huggingface.co/Nanite-Labs)
+(`nanites-kogumo-micro-tabular`, `nanites-kogumo-nano-tabular`,
+`nanites-kogumo-pico-tabular`, `nanites-kogumo-femto-tabular`,
+`nanites-kogumo-atto-tabular`, `nanites-kogumo-zepto-tabular`).
+Full experiments/tradeoffs: whitepaper in the development repo.
+
+## Source and relationship to Kumo
+
+Kogumo is a **little sibling of NVIDIA's KumoTabular**, the same two-stage
+design (interleaved column/row table encoder, in-context transformer,
+quantile head), shrunk to nano scale. Architecture and adapted code come from
+[`NVIDIA/structured-data-models`](https://github.com/NVIDIA/structured-data-models)
+(paper: [arXiv:2611.23001](https://arxiv.org/abs/2611.23001)), Apache-2.0;
+see `NOTICE` for the full attribution and change list. Headline changes:
+sizes far below upstream small (micro to zepto ladder), 99 instead of 999
+quantiles, leaner inference recipe (100 cols/estimator), HF checkpoint loading
+via `from_pretrained`, and distillation-trained atto and zepto tiers. Checkpoint
+weights were trained from scratch on synthetic data (Apache-2.0); upstream
+Kumo weights are not redistributed.
+
+## Install
+
+Not yet on PyPI. Install from this repository (the Python package lives
+in the `python/` subfolder):
+
+```bash
+pip install "kogumo @ git+https://github.com/frankiethull/kogumo.git#subdirectory=python"
+```
+
+Or from a local clone:
+
+```bash
+git clone https://github.com/frankiethull/kogumo.git
+pip install -e kogumo/python
+```
+
+Building needs setuptools>=70 for the pinned structured-data-models
+dependency. `pip install kogumo` will work once the package is published
+to PyPI; it is not published yet.
+
+## Quickstart
+
+```python
+import torch, sdm
+from kogumo import NanoKumoTabular
+
+device = "cuda" if torch.cuda.is_available() else "cpu"
+model = NanoKumoTabular.from_pretrained("Nanite-Labs/nanites-kogumo-micro-tabular", "model.pt", device=device)
+model.eval()
+
+with torch.inference_mode():
+    out = model(
+        x_context=...,  # sdm.TableTensor of labeled train rows (features only)
+        y_context=...,  # sdm.TableTensor of train targets (numerical)
+        x_query=...,    # sdm.TableTensor of rows to predict
+        num_estimators=4,
+    )
+q = out.numerical.float().cpu().numpy()   # [n_query, 99] quantiles q001..q099
+point_prediction = q.mean(axis=-1)         # or median: np.median(q, axis=-1)
+```
+
+See `examples/quickstart.py` for a complete runnable version (diabetes dataset).
+
+## Fine-tuning on your own data
+
+Yes, `kogumo.finetune.finetune(model, X, y, ...)` adapts a published
+checkpoint to one labeled dataset (mirrors upstream TabArena fine-tuning
+semantics: resampled context/query batches, pinball loss through the model's
+own recipe, best-validation weights restored). Defaults: `lr=1e-6`,
+`epochs=75 × iters_per_epoch=10`, `context_frac=0.8`, `val_frac=0.2`.
+For tiny datasets start with `freeze="head"` (output head only) or
+`freeze="icl"` (ICL stack), lr in `[1e-6, 1e-5]`; validation RMSE in the
+returned history guards against overfitting. See `examples/finetune.py`.
+Additional techniques: `freeze="lora"` (rank-4 LoRA on ICL MLP Linears,
+merged back into the base weights on return; use lr ~1e-3) and
+`loss_type="mse"` (point-mean loss instead of pinball). On California
+housing (8K pool) LoRA gave roughly half the full-FT gain at similar cost.
+Distillation fine-tuning (`teacher=` + optional `X_unlabeled=`) is
+implemented for label-scarce regimes; the teacher may be any Kogumo tier
+**or upstream KumoTabular itself** (999 to 99 quantile alignment is handled
+for you; nano-as-teacher has little headroom over zepto/femto students,
+use the largest teacher you can afford). Measured on housing with 500 labels:
+nano-teacher distill about  plain FT about  zero-shot (0.578 to 0.582; teacher 0.546),
+while Kumo-Small-as-teacher (zero-shot 0.500) gave the best FT variants:
+0.5730 (alpha=1, lr 3e-6) → **0.5661 (alpha=3, lr 1e-5)**. Still, at small label
+counts inference context size (500 to 8,000 rows: 0.580 to 0.506) mattered more
+than the FT recipe. Full FT on large pools remains the strongest FT option.
+
+## KV-cached prediction (repeated queries)
+
+For many query batches against one context, use `fit`/`predict`, the
+context keys/values are cached and replayed instead of recomputed:
+
+```python
+model.fit(x=context_table, y=context_targets, num_estimators=4)
+out = model.predict(query_table)   # fast; repeat as needed
+model.clear()                      # drop the cache
+```
+
+Verified identical outputs across repeated cached predicts; the TabArena
+benchmark numbers in the whitepaper were produced through this path.
+**Zepto recommended inference config:** `num_estimators=8` and context cap 8192
+rows (pass via your harness; defaults here suit micro/nano/pico/femto).
+**Atto recommended inference config:** `num_estimators=8`, context cap 16384
+rows, 250 cols/estimator. At that config atto scores geo 0.948 vs RF-default
+with 10/13 wins (0.985, 7/13 at the tier-comparable 4-estimator, ctx-4096
+protocol). The 16384-row context is extrapolation beyond pretraining lengths
+and was separately benchmarked; ctx 32768 also holds 10/13 at geo 0.952.
+Context reconciliation: pretraining tops out at 4096 rows and the headline benchmark
+protocol caps context at 4096 for every tier including zepto; zepto's 8192 setting
+extends beyond pretraining lengths (extrapolation) and was separately benchmarked
+(geo 1.000 vs RF-default, 8/13 wins, see whitepaper section 5).
+
+## Tier table (TabArena regression subset, 13 datasets / 222 splits)
+
+Geo-mean RMSE ratio vs RandomForest-default (lower is better; RF = 1.000):
+
+| tier | params | geo vs RF | wins vs RF | fit+infer (222 splits) |
+|---|---|---|---|---|
+| micro | 3.67M | **0.942** | 10/13 | 46s + 32s |
+| nano | 2.22M | **0.943** | 10/13 | 45s + 31s |
+| pico | 0.72M | 0.974 | 8/13 | 32s + 18s |
+| femto | 0.40M | 1.017 | 7/13 | 27s + 12s |
+| atto (distilled) | 0.35M | 0.985 (0.948 @8est/ctx16384) | 7/13 (10/13 @rec. config) | 85s + 36s @rec. config |
+| zepto (distilled) | 0.18M | 1.025 (1.000 @8est/ctx8192) | 6/13 (8/13 @rec. config) | 26s + 11s |
+
+Reference: upstream Kumo-Small (28.5M) scores 0.859 geo / 12 wins at about 6x micro's time.
+
+## Notes / caveats
+
+- Regression only (99 quantiles, original target units). Point prediction = mean/median over quantiles.
+- Pretrained on synthetic SCM-prior tables (at most 4096 rows, at most 32 cols at train time);
+  inference recipe caps 100 cols/estimator; raise context to 8192 rows for
+  zepto, and to 16384 rows with 250 cols/estimator for atto.
+- Inference on CPU works (fp32). On CUDA+autocast, SDM's Triton RMSNorm kernel may
+  need Python headers; the training/eval harness in the dev repo forces SDM's
+  pure-PyTorch fallback, apply the same one-liner if Triton JIT fails:
+  `import sdm._kernels.rms_norm_cast as r; r._triton_rms_norm_cast = None`
+  (patch every loaded copy if your import setup loads sdm twice).
+- License: Apache-2.0 (code + checkpoint weights; independently trained from
+  scratch on synthetic data, upstream Kumo weights are not redistributed).

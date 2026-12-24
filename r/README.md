@@ -1,0 +1,101 @@
+# kogumo (R)
+
+A suite of little Kumo tabular foundation models, in pure R.
+
+Six regression tiers, micro (3.67M) to zepto (0.18M), predicting 99
+quantiles in one in-context pass. Full translation to the
+[torch](https://torch.mlverse.org/) package for R, in the style of
+brulee's TabICL and TabPFN ports. **No Python. No reticulate.** Not at
+runtime, not as a fallback.
+
+## Status
+
+Complete and parity-tested against the Python implementation:
+
+- Backbone: grouped Fourier cell embedding, interleaved induced
+  column attention and row attention with readout tokens, ICL
+  transformer with length-aware query scaling, 99-quantile head.
+  All six tiers, including the pico row projection.
+- Inference recipe in native R: drop constant columns, standardize,
+  per-estimator choice of identity, Yeo-Johnson power, robust scale,
+  or rank Gaussian, sigma clipping, sign flips, latin column
+  shuffles, 100-column selection, target standardize and flip,
+  sorted trimmed estimator averaging.
+- Formula and data frame interfaces, predict types numeric, median,
+  and quantile.
+- Native extensions: Caruana ensemble selection, gated residual
+  boosting, CQR and Mondrian conformal calibration.
+
+Parity on a fixed fixture (64 context rows, 16 query rows, 7
+columns, with missing values), max absolute quantile difference
+against Python: zepto 7.3e-6, atto 2.4e-6, pico 4.5e-6, femto
+8.8e-6, nano 9.2e-6, micro 4.5e-6. Cell embedding matches to 5e-9,
+row embedding to 3.9e-6. The fixture and generator ship in
+inst/testdata and tools/make_parity_fixture.py; the test runs when
+KOGUMO_WEIGHTS_DIR points at converted safetensors checkpoints.
+
+Weights: safetensors files are converted from the published
+model.pt checkpoints with tools/convert_checkpoint.py and downloaded
+from the Nanite-Labs Hugging Face repos as model.safetensors once
+published there. Until then, pass a local file with weights_path.
+
+## Install
+
+From GitHub (the R package lives in the `r/` subfolder of the
+metarepo):
+
+```r
+# install.packages("remotes")
+remotes::install_github("frankiethull/kogumo", subdir = "r")
+```
+
+Or from a local clone:
+
+```r
+remotes::install_local("kogumo/r")
+```
+
+Requires the torch and safetensors R packages. First use of torch
+downloads libtorch via `torch::install_torch()`.
+
+## Example
+
+```r
+library(kogumo)
+
+fit <- kogumo_fit(y ~ ., data = train, tier = "zepto",
+                  num_estimators = 8)
+predict(fit, new_data = test, type = "numeric")
+predict(fit, new_data = test, type = "median")
+q <- predict(fit, new_data = test, type = "quantile")  # q001..q099
+
+# Extensions on out-of-fold predictions and quantile matrices:
+sel <- kogumo_caruana(oof, y)
+gate <- kogumo_boost_gate(base_oof, resid_oof, y)
+cal <- kogumo_conformal_cqr(q_cal, y_cal, q_test, alpha = 0.2)
+```
+
+## Design
+
+- Weights as safetensors, downloaded once, cached. Zepto is under
+  1 MB; the whole ladder is under 30 MB. Parameter names mirror the
+  Python checkpoint exactly and loading verifies the name set.
+- Attention is chunked over query rows so 8192-row contexts fit in
+  memory on CPU.
+- Extensions are native R arithmetic on out-of-fold predictions.
+  They never needed Python; only the core model did, and the
+  translation removes that.
+- Split strategy is a first-class concern wherever selection or
+  calibration uses folds: stratified for iid tables, blocked for
+  temporal data. Stratified folds leak regime neighbors on time
+  series and will mislead selection.
+- Estimator randomization (sign flips, column shuffles) uses R's
+  RNG. Seed with the seed argument for reproducibility. It does not
+  reproduce Python's random draws; the backbone math matches, the
+  ensemble randomization is statistically equivalent, not identical.
+
+## License
+
+Apache-2.0, code and weights. Architecture adapted from NVIDIA
+structured-data-models (Apache-2.0); see inst/COPYRIGHTS and the
+repository NOTICE at the metarepo root.

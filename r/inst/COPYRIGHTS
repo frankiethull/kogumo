@@ -1,0 +1,5 @@
+kogumo R package: Apache-2.0, same as the Python package and weights.
+Architecture adapted from NVIDIA structured-data-models (Apache-2.0);
+see the NOTICE file at the repository root for attribution and the list
+of changes. Weights trained from scratch on synthetic data; upstream
+NVIDIA weights are not redistributed.

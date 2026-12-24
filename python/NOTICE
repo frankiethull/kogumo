@@ -1,0 +1,25 @@
+Kogumo
+Copyright 2026 Kogumo contributors
+
+This library is a little sibling of NVIDIA's KumoTabular: it reuses the
+KumoTabular architecture design and adapts code from the
+structured-data-models project (https://github.com/NVIDIA/structured-data-models),
+licensed under the Apache License, Version 2.0. See the LICENSE file for the
+full terms. The upstream paper is "NVIDIA Kumo Tabular: Pushing the
+Accuracy-Efficiency Frontier for Tabular Prediction" (arXiv:2611.23001).
+
+Changes from the upstream source (inference library):
+- Model sizes shrunk well below upstream small/medium/large into a
+  micro/nano/pico/femto/zepto ladder (3.67M down to 0.18M parameters).
+- Regression head reduced from 999 to 99 quantiles (pinball levels 0.01..0.99).
+- Inference recipe shrunk: max 100 columns per estimator (upstream 500),
+  RankGaussian max_knots 1024 (upstream 8192).
+- Added Hugging Face `from_pretrained` checkpoint loading.
+This library is inference-only; pretraining code (shrunk SCM prior, trainer,
+distillation recipe for the zepto tier) lives in the development repository.
+Checkpoint weights were trained from scratch on synthetic data and are
+released under Apache-2.0; upstream KumoTabular weights are not redistributed.
+
+KumoTabular upstream copyright notice:
+Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+Licensed under the Apache License, Version 2.0.
