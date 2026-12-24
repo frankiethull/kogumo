@@ -145,8 +145,8 @@ CSV or RDS files under r/tests/testthat/fixtures/:
 - Attention query scaling and length-aware scaling semantics.
 - Estimator RNG: column permutations and sign flips differ from
   Python; single-estimator parity first, ensemble parity statistical.
-- R torch API drift: code written untested against torch 0.13+.
-  First task on a torch-equipped machine is making R/model.R load
-  and the quantile head run.
+- R torch API drift: verified against torch 0.17.0 (libtorch 2.8.0
+  CPU) on R 4.4.2, 2026-12-24. DESCRIPTION requires torch >= 0.13.0;
+  older versions are untested.
 - Memory: context 16384 with atto on CPU is the heavy case; batching
   translation must respect the same caps as Python.

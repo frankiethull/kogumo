@@ -14,10 +14,13 @@
 #' @param weights_path Optional local safetensors file. Default
 #'   downloads and caches from Hugging Face.
 #' @param seed Optional RNG seed for estimator randomization.
+#' @param ... Passed to methods.
+#' @param formula Model formula, for the formula interface.
 #' @return Object of class `kogumo_fit`.
 #' @export
 kogumo_fit <- function(x, ...) UseMethod("kogumo_fit")
 
+#' @rdname kogumo_fit
 #' @export
 kogumo_fit.default <- function(x, y, tier = "zepto",
                                num_estimators = 8L,
@@ -41,6 +44,7 @@ kogumo_fit.default <- function(x, y, tier = "zepto",
   )
 }
 
+#' @rdname kogumo_fit
 #' @export
 kogumo_fit.formula <- function(formula, data, tier = "zepto",
                                num_estimators = 8L,

@@ -28,8 +28,8 @@ Complete and parity-tested against the Python implementation:
 
 Parity on a fixed fixture (64 context rows, 16 query rows, 7
 columns, with missing values), max absolute quantile difference
-against Python: zepto 5.5e-6, atto 2.4e-6, pico 4.4e-6, femto
-8.6e-6, nano 9.1e-6, micro 4.5e-6. Cell embedding matches to 5e-9,
+against Python: zepto 7.3e-6, atto 2.4e-6, pico 4.5e-6, femto
+8.8e-6, nano 9.2e-6, micro 4.5e-6. Cell embedding matches to 5e-9,
 row embedding to 3.9e-6. The fixture and generator ship in
 inst/testdata and tools/make_parity_fixture.py; the test runs when
 KOGUMO_WEIGHTS_DIR points at converted safetensors checkpoints.
