@@ -1,4 +1,4 @@
-# Kogumo: little-cloud tabular foundation models
+# Little Kumo: nano tabular foundation models
 
 Nano-scale tabular foundation models for **regression**, shrunk from NVIDIA's
 KumoTabular (arXiv:2611.23001) down to **0.18M–3.67M parameters**. Each tier
