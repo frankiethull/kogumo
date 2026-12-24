@@ -20,13 +20,13 @@ Hyperparameter guidance (defaults mirror upstream TabArena fine-tuning):
   freeze="icl"       only the in-context transformer stack (+ head/y_lin)
   freeze="lora"      LoRA low-rank deltas on ICL Linears (+ full head/y_lin),
                      merged back into the base weights on return; use a
-                     higher lr than full FT (e.g. 1e-3) — see lora_rank/alpha.
+                     higher lr than full FT (e.g. 1e-3), see lora_rank/alpha.
   loss_type="pinball" (default, distributional) or "mse" (point-mean only).
   Distillation: pass teacher=<larger NanoKumoTabular> to add
   distill_alpha * MSE(student quantiles, teacher quantiles) on the same
   batches (teacher sees the same labeled context, frozen, no_grad).
   With X_unlabeled=... the teacher additionally labels unlabeled rows
-  (context from your labeled pool) — semi-supervised fine-tuning; this is
+  (context from your labeled pool), semi-supervised fine-tuning; this is
   where distillation helps most (limited labels, abundant features).
 Early stopping is implicit: best-validation weights are restored at the end.
 Note each training iteration runs the full preprocessing recipe, so small

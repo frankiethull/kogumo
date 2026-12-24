@@ -16,7 +16,8 @@ Tier ladder:
   micro  3.67M  (pretrained + TabArena-evaluated)
   nano   2.22M  (pretrained + TabArena-evaluated)
   pico   0.72M  (pretrained + TabArena-evaluated)
-  femto  0.40M  (pretrained + TabArena-evaluated, plain — no distillation)
+  femto  0.40M  (pretrained + TabArena-evaluated, plain, no distillation)
+  atto   0.35M  (pretrained with nano-teacher distillation + benchmarked)
   zepto  0.18M  (pretrained with nano-teacher distillation + benchmarked)
 Goal: walk down in size until TabArena-regression performance falls off.
 """
@@ -50,18 +51,24 @@ MODEL_KWARGS_NANO: dict[str, dict[str, int | None]] = {
         num_readout_tokens=3, icl_channels=96, num_icl_layers=4,
         num_icl_heads=4, num_icl_key_value_heads_for_query=None,
     ),  # 0.39M @ reg99
-    "zepto": dict(
-        cell_channels=32, num_embedding_layers=2, num_embedding_heads=2,
-        num_inducing_points=16, group_size=3, num_frequencies=6,
-        num_readout_tokens=2, icl_channels=64, num_icl_layers=3,
-        num_icl_heads=4, num_icl_key_value_heads_for_query=None,
-    ),  # 0.18M @ reg99
     "atto": dict(
         cell_channels=32, num_embedding_layers=3, num_embedding_heads=2,
         num_inducing_points=32, group_size=3, num_frequencies=8,
         num_readout_tokens=3, icl_channels=96, num_icl_layers=3,
         num_icl_heads=4, num_icl_key_value_heads_for_query=None,
     ),  # 0.35M @ reg99 (between femto 0.40M and zepto 0.18M; distilled from nano)
+    "zepto": dict(
+        cell_channels=32, num_embedding_layers=2, num_embedding_heads=2,
+        num_inducing_points=16, group_size=3, num_frequencies=6,
+        num_readout_tokens=2, icl_channels=64, num_icl_layers=3,
+        num_icl_heads=4, num_icl_key_value_heads_for_query=None,
+    ),  # 0.18M @ reg99
+}
+
+TIERS = tuple(MODEL_KWARGS_NANO)
+
+HF_REPOS = {
+    tier: f"Nanite-Labs/nanites-kogumo-{tier}-tabular" for tier in TIERS
 }
 
 DEFAULT_CONFIG = "micro"
