@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: Apache-2.0
+# Tier configurations, translated from kogumo/config.py.
+# Identity cell_channels * num_readout_tokens == icl_channels holds for
+# every tier except pico (48*2=96 vs 128), which needs a row projection.
+
+.kogumo_configs <- list(
+  micro = list(cell_channels = 64L, num_embedding_layers = 3L,
+               num_embedding_heads = 4L, num_inducing_points = 64L,
+               group_size = 3L, num_frequencies = 16L,
+               num_readout_tokens = 4L, icl_channels = 256L,
+               num_icl_layers = 6L, num_icl_heads = 8L, params_m = 3.67),
+  nano  = list(cell_channels = 64L, num_embedding_layers = 3L,
+               num_embedding_heads = 4L, num_inducing_points = 64L,
+               group_size = 3L, num_frequencies = 16L,
+               num_readout_tokens = 3L, icl_channels = 192L,
+               num_icl_layers = 6L, num_icl_heads = 6L, params_m = 2.22),
+  pico  = list(cell_channels = 48L, num_embedding_layers = 2L,
+               num_embedding_heads = 4L, num_inducing_points = 48L,
+               group_size = 3L, num_frequencies = 12L,
+               num_readout_tokens = 2L, icl_channels = 128L,
+               num_icl_layers = 4L, num_icl_heads = 4L, params_m = 0.72),
+  femto = list(cell_channels = 32L, num_embedding_layers = 2L,
+               num_embedding_heads = 2L, num_inducing_points = 32L,
+               group_size = 3L, num_frequencies = 8L,
+               num_readout_tokens = 3L, icl_channels = 96L,
+               num_icl_layers = 4L, num_icl_heads = 4L, params_m = 0.40),
+  atto  = list(cell_channels = 32L, num_embedding_layers = 3L,
+               num_embedding_heads = 2L, num_inducing_points = 32L,
+               group_size = 3L, num_frequencies = 8L,
+               num_readout_tokens = 3L, icl_channels = 96L,
+               num_icl_layers = 3L, num_icl_heads = 4L, params_m = 0.35),
+  zepto = list(cell_channels = 32L, num_embedding_layers = 2L,
+               num_embedding_heads = 2L, num_inducing_points = 16L,
+               group_size = 3L, num_frequencies = 6L,
+               num_readout_tokens = 2L, icl_channels = 64L,
+               num_icl_layers = 3L, num_icl_heads = 4L, params_m = 0.18)
+)
+
+#' Kogumo tier names, largest to smallest
+#' @return Character vector of tier names.
+#' @export
+kogumo_tiers <- function() names(.kogumo_configs)
+
+#' Architecture configuration for one kogumo tier
+#' @param tier One of `kogumo_tiers()`.
+#' @return Named list of architecture hyperparameters.
+#' @export
+kogumo_config <- function(tier = "micro") {
+  tier <- match.arg(tier, kogumo_tiers())
+  cfg <- .kogumo_configs[[tier]]
+  cfg$tier <- tier
+  cfg$num_quantiles <- 99L
+  cfg$quantile_levels <- seq(0.01, 0.99, by = 0.01)
+  cfg$hf_repo <- sprintf("Nanite-Labs/nanites-kogumo-%s-tabular", tier)
+  cfg
+}
