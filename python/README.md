@@ -278,7 +278,12 @@ callable for `shap.KernelExplainer` and friends, with no shap
 dependency here. scikit-learn inspection tools also work through the
 estimator today: `sklearn.inspection.permutation_importance` and
 `sklearn.inspection.partial_dependence` both run on a fitted
-`KogumoRegressor`. Worked example: `examples/explainability.py`.
+`KogumoRegressor`. Plots: `plot_importance()`, `plot_pdp()`, `plot_ale()`,
+`plot_calibration()`, `plot_explanation()`, and
+`plot_context_influence()` turn the result frames into plotnine
+figures (optional `viz` extra, `pip install plotnine`). The
+frames stay the source of truth; plots are views of them.
+Worked example: `examples/explainability.py`.
 
 ## Python and R parity
 
@@ -301,6 +306,7 @@ estimator today: `sklearn.inspection.permutation_importance` and
 | local explanation (occlusion) | `explain_prediction()` | `kogumo_explain()` |
 | calibration report | `calibration_report()` | `kogumo_calibration()` |
 | explainability adapters | `shap_predict_fn()`, sklearn inspection | `kogumo_dalex()`, `kogumo_iml()` (Suggests) |
+| explainability plots | `plot_importance()`, `plot_pdp()`, `plot_ale()`, `plot_calibration()`, `plot_explanation()`, `plot_context_influence()` (plotnine, viz extra) | `plot()` methods on result classes (ggplot2, Suggests) |
 
 Quantile column arguments are 0-based here (`lower=9, upper=89` for
 p10/p90) and 1-based in R (`lower = 10, upper = 90`); defaults
