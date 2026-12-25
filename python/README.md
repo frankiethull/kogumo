@@ -44,6 +44,11 @@ git clone https://github.com/frankiethull/kogumo.git
 pip install -e kogumo/python
 ```
 
+CPU-only users can install the CPU build of torch first to avoid the
+multi-GB CUDA stack that the unpinned torch dependency otherwise pulls:
+`pip install torch --index-url https://download.pytorch.org/whl/cpu`,
+then run the install command above.
+
 Building needs setuptools>=70 for the pinned structured-data-models
 dependency. `pip install kogumo` will work once the package is published
 to PyPI; it is not published yet.

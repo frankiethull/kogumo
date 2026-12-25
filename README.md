@@ -39,6 +39,10 @@ Not yet on PyPI. Install from this repository:
 pip install "kogumo @ git+https://github.com/frankiethull/kogumo.git#subdirectory=python"
 ```
 
+CPU-only users can install the CPU build of torch first to avoid the
+multi-GB CUDA stack: `pip install torch --index-url
+https://download.pytorch.org/whl/cpu`, then the command above.
+
 ```python
 import torch, sdm
 from kogumo import NanoKumoTabular
@@ -68,9 +72,10 @@ remotes::install_github("frankiethull/kogumo", subdir = "r")
 
 Full backbone and inference recipe in native R torch, plus Caruana
 ensemble selection, gated residual boosting, and CQR and Mondrian
-conformal calibration. Weights load as safetensors; until those are
-published on Hugging Face, pass a local file with weights_path
-(convert with r/tools/convert_checkpoint.py).
+conformal calibration. Weights load as safetensors, published on
+Hugging Face for all six tiers and downloaded and cached on first
+use; weights_path is an optional local override. First use of torch
+downloads libtorch via `torch::install_torch()`.
 
 ```r
 library(kogumo)

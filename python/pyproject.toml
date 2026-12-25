@@ -9,13 +9,15 @@ description = "Kogumo: nano-scale tabular foundation models for regression (micr
 requires-python = ">=3.11"
 license = {text = "Apache-2.0"}
 dependencies = [
+    "numpy",
+    "pandas",
     "torch>=2.9",
     "huggingface_hub",
     "structured-data-models @ git+https://github.com/NVIDIA/structured-data-models.git@adc3c317aca0839b9dabf4684e576454f8a4412a",
 ]
 
 [project.optional-dependencies]
-examples = ["scikit-learn", "pandas"]
+examples = ["scikit-learn"]
 test = ["pytest"]
 
 [tool.setuptools.packages.find]

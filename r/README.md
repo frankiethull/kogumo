@@ -34,10 +34,10 @@ row embedding to 3.9e-6. The fixture and generator ship in
 inst/testdata and tools/make_parity_fixture.py; the test runs when
 KOGUMO_WEIGHTS_DIR points at converted safetensors checkpoints.
 
-Weights: safetensors files are converted from the published
-model.pt checkpoints with tools/convert_checkpoint.py and downloaded
-from the Nanite-Labs Hugging Face repos as model.safetensors once
-published there. Until then, pass a local file with weights_path.
+Weights: safetensors files are published on Hugging Face for all
+six tiers (model.safetensors in each Nanite-Labs repo, converted
+from the Python model.pt checkpoints) and are downloaded and cached
+on first use. Pass weights_path only to use a local file instead.
 
 ## Install
 
