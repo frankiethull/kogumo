@@ -1,3 +1,12 @@
+# kogumo 0.1.1
+
+* Fix reversed quantiles when the inference recipe flips the target
+  sign for an estimator. Quantiles are now re-sorted after the
+  inverse target transform, so combined quantile output is ascending
+  and prediction intervals and coverage are correct. Median and mean
+  predictions were unaffected. Adds a regression test with flipped
+  and mixed estimator target signs.
+
 # kogumo 0.1.0
 
 * Full pure-R torch translation of the kogumo backbone: grouped
