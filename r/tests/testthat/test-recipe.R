@@ -27,6 +27,27 @@ test_that("combine estimators sorts, inverts, trims", {
   expect_equal(as.numeric(out[1, 1]), 16)
 })
 
+test_that("combine estimators restores order after target sign flip", {
+  pred <- matrix(seq_len(99), nrow = 1)
+  flipped <- list(
+    target_mean = 10, target_scale = 2,
+    estimators = list(list(target_sign = -1))
+  )
+  out <- kogumo:::.kogumo_combine_estimators(flipped, list(pred))
+  # Inverse transform is 10 - 2 * q, then re-sorted ascending.
+  expect_true(all(diff(out[1, ]) >= 0))
+  expect_equal(as.numeric(out[1, c(1, 50, 99)]), c(-188, -90, 8))
+
+  mixed <- list(
+    target_mean = 10, target_scale = 2,
+    estimators = list(list(target_sign = -1), list(target_sign = 1))
+  )
+  out <- kogumo:::.kogumo_combine_estimators(mixed, list(pred, pred))
+  # Per-column mean of the re-sorted flipped and unflipped inverses.
+  expect_true(all(diff(out[1, ]) >= 0))
+  expect_equal(as.numeric(out[1, c(1, 50, 99)]), c(-88, 10, 108))
+})
+
 test_that("recipe transform bounds columns at 100", {
   set.seed(1)
   x <- matrix(rnorm(200 * 120), 200, 120)
