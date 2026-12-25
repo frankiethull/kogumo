@@ -73,3 +73,37 @@ def test_finetune_bad_split_raises():
     model = NanoKumoTabular(config="zepto", device="cpu")
     with pytest.raises(ValueError):
         finetune(model, np.zeros((4, 2)), np.zeros(4), val_frac=0.1, epochs=1, iters_per_epoch=1)
+
+
+def test_finetune_distill_unlabeled_binary_column():
+    # Regression: stypes inferred separately for X and X_unlabeled can
+    # disagree on binary columns (diabetes "sex") and crash batch assembly.
+    from sklearn.datasets import load_diabetes
+
+    bunch = load_diabetes(as_frame=True)
+    X = bunch.data.iloc[:231]
+    y = bunch.target.iloc[:231]
+    X_unl = bunch.data.iloc[231:331]
+    torch.manual_seed(0)
+    student = NanoKumoTabular(config="zepto", device="cpu")
+    teacher = NanoKumoTabular(config="zepto", device="cpu")
+    student, hist = finetune(student, X, y, epochs=1, iters_per_epoch=1,
+                             lr=1e-5, train_size=96, val_frac=0.25,
+                             teacher=teacher, X_unlabeled=X_unl, seed=0)
+    assert all(np.isfinite(hist["val_rmse"]))
+    assert hist["n_unlabeled"] == 100
+
+
+def test_save_checkpoint_roundtrip(tmp_path):
+    from kogumo import save_checkpoint
+
+    torch.manual_seed(0)
+    model = NanoKumoTabular(config="zepto", device="cpu")
+    path = save_checkpoint(model, str(tmp_path / "ckpt.pt"))
+    loaded = NanoKumoTabular(config="zepto", checkpoint=path, device="cpu")
+    a = model.models["regression"].state_dict()
+    b = loaded.models["regression"].state_dict()
+    assert a.keys() == b.keys()
+    assert all(torch.equal(a[k], b[k]) for k in a)
+    payload = torch.load(path, map_location="cpu", weights_only=True)
+    assert payload["config"] == "zepto"
