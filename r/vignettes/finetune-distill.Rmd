@@ -1,0 +1,259 @@
+---
+title: "Fine-tuning and distillation"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Fine-tuning and distillation}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+`kogumo_use()` never trains anything: the labeled rows are context
+for a pretrained checkpoint. `kogumo_finetune()` is the other mode.
+It adapts the checkpoint weights themselves to one labeled dataset,
+in native R torch, mirroring the Python package's `finetune()`. This
+vignette walks through when that is worth doing, the freeze modes,
+teacher distillation for label-scarce data, and saving the adapted
+weights.
+
+Chunks that need model weights are shown with `eval = FALSE`, since
+weights download on first use and fine-tuning takes minutes, not
+seconds. Output blocks marked as example output are illustrative
+shapes, not benchmarks. Run the chunks interactively to get your
+own numbers.
+
+```{r}
+library(kogumo)
+```
+
+## When to fine-tune, and when not to
+
+Always measure the zero-shot baseline first. It is one
+`kogumo_use()` call, it cannot overfit your labels, and on many
+datasets it is already most of the way there. Fine-tuning earns its
+keep when:
+
+- Your data distribution is shifted from the synthetic pretraining
+  prior in a consistent way (a specific market, sensor, or site),
+  and you have enough labels to teach that shift.
+- You will predict repeatedly against the same dataset, so a
+  one-time adaptation cost amortizes, and the context cap binds:
+  fine-tuned weights carry some of what a longer context would.
+- A larger tier is accurate but too slow or too big to serve, and
+  you want its behavior distilled into zepto or femto.
+
+It is usually not the first lever when labels are scarce. Measured
+on California housing with 500 labels, growing the inference
+context from 500 to 8,000 rows moved RMSE far more than any
+fine-tuning recipe. Context is free; spend it first. Fine-tune
+after, and keep the zero-shot numbers to compare against, on a
+held-out set the fine-tuning never saw.
+
+## Baseline, then fine-tune
+
+Assume `train` and `test` are data frames with a numeric response
+`y` and numeric predictors, split before anything else happens.
+
+```{r, eval = FALSE}
+model <- kogumo_use(y ~ ., data = train, tier = "zepto",
+                    num_estimators = 8)
+q0 <- predict(model, new_data = test, type = "quantile")
+rmse <- function(p, truth) sqrt(mean((p - truth)^2))
+coverage <- function(q, truth)
+  mean(truth >= q[, 10] & truth <= q[, 90])  # p10/p90, nominal 0.80
+c(zero_shot_rmse = rmse(q0[, 50], test$y),
+  zero_shot_coverage = coverage(q0, test$y))
+```
+
+Example output:
+
+```
+zero_shot_rmse zero_shot_coverage
+         57.41              0.74
+```
+
+`kogumo_finetune()` takes the fit object and, by default, fine-tunes
+on the context rows already stored in it. Pass `x` and `y` to
+fine-tune on a different (usually larger) labeled pool than the
+inference context. Training resamples context/query batches from
+the pool, optimizes pinball loss through the model's own inference
+recipe, and restores the weights with the best validation RMSE, so
+early stopping is built in. It returns an updated `kogumo_fit`
+object; `predict()` works exactly as before.
+
+```{r, eval = FALSE}
+tuned <- kogumo_finetune(model, freeze = "head", lr = 3e-6,
+                         epochs = 40, iters_per_epoch = 10)
+tuned$finetune_history
+q1 <- predict(tuned, new_data = test, type = "quantile")
+c(finetuned_rmse = rmse(q1[, 50], test$y),
+  finetuned_coverage = coverage(q1, test$y))
+```
+
+Example output:
+
+```
+finetuned_rmse finetuned_coverage
+         55.86              0.76
+```
+
+Defaults mirror the Python package and upstream TabArena
+fine-tuning: `epochs = 75`, `iters_per_epoch = 10` (750 optimizer
+steps), `lr = 1e-6`. Start smaller than the defaults on a first run
+and watch the validation history before committing to a long one.
+
+## Freeze modes and learning rate
+
+`freeze` controls which parameters train:
+
+| mode | what trains | when |
+|---|---|---|
+| `"none"` | everything | largest labeled pools, strongest adaptation, easiest to overfit |
+| `"head"` | output head only | tiny datasets, small tiers, first thing to try |
+| `"icl"` | in-context transformer stack plus head | medium pools, when head-only underfits |
+| `"lora"` | rank-4 LoRA deltas on ICL MLP linears plus head, merged back on return | medium pools, gentler drift from the pretrained weights |
+
+Learning rate guidance, from the Python package's measurements:
+full fine-tuning of a pretrained model wants `lr` in
+`[1e-6, 1e-5]`, starting at the low end. LoRA is the exception; its
+deltas start at zero and tolerate a much higher rate, around
+`1e-3`. A learning rate that is too high does not fail loudly. It
+quietly destroys the pretrained structure, validation RMSE gets
+worse than zero-shot, and the best-validation restore hands you back
+something close to the starting weights. If the history shows
+validation RMSE rising from epoch one, cut the rate by ten and
+freeze more, in that order.
+
+`loss_type = "pinball"` (the default) trains the full quantile
+distribution. `loss_type = "mse"` trains a point-mean loss instead;
+use it only when you truly only care about the mean, since the
+quantiles and their coverage can degrade while RMSE improves.
+Check coverage before and after either way, as in the chunks above.
+
+## Reading the validation history
+
+`$finetune_history` is a list with `val_rmse` (per-epoch validation
+RMSE, first entry before training), `best_val_rmse`, and the
+`config` used. Three shapes cover most runs:
+
+- Steady decline, then a plateau: healthy. The restored weights are
+  from the best epoch, so extra epochs past the plateau cost time,
+  not accuracy.
+- Decline, then a clear rise: overfitting the pool. The restore
+  protects you, but a shorter run, more freezing, or a lower rate
+  will usually find a better minimum.
+- Rise from the start, or wild jumps: learning rate too high for
+  the freeze mode, or a validation split that does not resemble the
+  training pool (see the temporal warning below).
+
+The history below is simulated to show the reading, not measured
+output:
+
+```{r}
+history_example <- data.frame(
+  epoch = 1:12,
+  val_rmse = c(58.2, 57.4, 56.8, 56.3, 55.9, 55.7,
+               55.6, 55.65, 55.8, 56.1, 56.4, 56.9))
+history_example$epoch[which.min(history_example$val_rmse)]
+plot(history_example$epoch, history_example$val_rmse, type = "b",
+     xlab = "epoch", ylab = "validation RMSE")
+```
+
+Best epoch 7 of 12, gentle rise after: the restore keeps epoch 7,
+and a rerun could stop near there. One more caution: the validation
+split is carved from your pool. For temporal data, a shuffled
+validation split leaks regime neighbors and the history will look
+better than deployment. Fine-tune and validate on time-respecting
+splits, and judge the result on a later held-out period.
+
+## Distillation: a larger teacher, a small student
+
+Pass a fit of a larger tier as `teacher` and the student also
+matches the teacher's quantiles on the same batches, weighted by
+`distill_alpha` against the label loss:
+
+```{r, eval = FALSE}
+teacher <- kogumo_use(y ~ ., data = train, tier = "nano",
+                      num_estimators = 8)
+student <- kogumo_finetune(model, teacher = teacher,
+                           distill_alpha = 1, freeze = "none",
+                           lr = 3e-6)
+```
+
+Teacher choice is the whole game. Distillation can only transfer
+what the teacher knows beyond the student, so measure the teacher's
+zero-shot RMSE on your held-out set first. In the Python package's
+housing measurements, a nano teacher had little headroom over zepto
+and femto students and distillation roughly tied plain fine-tuning,
+while a much stronger teacher gave the best fine-tuned variants,
+with `distill_alpha` around 1 to 3. Use the largest teacher you can
+afford to run for the duration of training; the student is what you
+serve.
+
+Where distillation helps most is label scarcity with abundant
+unlabeled features. `x_unlabeled` adds rows the teacher labels from
+your labeled context, so the student trains on teacher quantiles
+for rows you never paid to label:
+
+```{r, eval = FALSE}
+student <- kogumo_finetune(model, teacher = teacher,
+                           distill_alpha = 3,
+                           x_unlabeled = unlabeled_x,
+                           freeze = "icl", lr = 3e-6)
+```
+
+The unlabeled rows must come from the same distribution you will
+predict on. Teacher labels on off-distribution rows teach the
+student the teacher's behavior in the wrong place.
+
+## Saving and reloading adapted weights
+
+`kogumo_save_weights()` writes the adapted weights as safetensors,
+the same format the published tiers ship in. Reload through the
+existing `weights_path` argument, keeping the tier the weights were
+adapted from:
+
+```{r, eval = FALSE}
+kogumo_save_weights(student, "kogumo-zepto-finetuned.safetensors")
+
+reloaded <- kogumo_use(y ~ ., data = train, tier = "zepto",
+                       num_estimators = 8,
+                       weights_path = "kogumo-zepto-finetuned.safetensors")
+predict(reloaded, new_data = test, type = "quantile")
+```
+
+Fine-tuning does not remove the context requirement. The reloaded
+model still conditions on the context rows you hand `kogumo_use()`;
+the adapted weights change how it reads that context, not whether
+it needs it. Keep the context representative, and keep the
+zero-shot checkpoint around for comparison after any data drift.
+
+## License and provenance of fine-tuned weights
+
+The published checkpoints are Apache-2.0 and were trained from
+scratch on synthetic data; upstream Kumo weights are not
+redistributed. A fine-tuned checkpoint is a derivative of an
+Apache-2.0 checkpoint plus whatever your fine-tuning data taught
+it. The checkpoint side is permissive. The data side is yours to
+check: if your labels or features came under terms that restrict
+redistribution or derivative works, the adapted weights can carry
+those obligations even though the base weights do not. Record the
+provenance when you save: base tier, fine-tuning data source and
+its license, freeze mode, learning rate, and the validation history.
+Future you, deciding whether a checkpoint can be shared, will want
+that note more than the weights file.
+
+## Python parity
+
+The same workflow exists in Python as `finetune(model, X, y,
+freeze=..., teacher=..., X_unlabeled=...)` on a `NanoKumoTabular`
+checkpoint, with `save_checkpoint(model, path)` for persistence and
+a worked notebook at `python/examples/finetune_distill.ipynb` in
+the repository. Argument names match except for case conventions
+(`x_unlabeled` here, `X_unlabeled` there).
+</content>
+</atem:invoke>
+</atem:function_calls>
