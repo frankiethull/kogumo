@@ -1,3 +1,12 @@
+# kogumo 0.1.2
+
+* Add `kogumo_use()` as an exact alias of `kogumo_fit()`. No
+  parameters are trained; fitting stores context for in-context
+  learning, so `use` is the more honest verb for a pretrained
+  model. Matches `KogumoRegressor.use()` in the Python package.
+  `kogumo_fit()` remains for convention, and both return the same
+  `kogumo_fit` object.
+
 # kogumo 0.1.1
 
 * Fix reversed quantiles when the inference recipe flips the target
