@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Extensions worked example: gated boosting, Caruana ensembling, and
-conformal calibration on the diabetes dataset.
+"""Extensions worked example: readable wrappers first, low-level core
+after, on the diabetes dataset.
 
 Install from the repository (see python/README.md), then run this
 file. Weights download from Hugging Face on first use and cache
 locally, as in examples/quickstart.py. To use a local checkpoint
 instead, set the KOGUMO_CHECKPOINT environment variable to its path.
 
-Everything below runs on honest out-of-fold (OOF) predictions: the
-dev rows are split into 3 folds, and each fold is predicted by a
-model whose context contains only the other folds. Diabetes is an
-iid table, so shuffled folds are fine here. For temporal data use
-blocked folds instead; shuffled or stratified folds leak regime
-neighbors across the fold boundary and every diagnostic below would
-chase the leak.
+The three wrappers (ConformalRegressor, CaruanaEnsemble,
+ResidualBoostingRegressor) do the honest bookkeeping themselves: a
+held-out calibration split for conformal intervals, and out-of-fold
+(OOF) predictions for ensemble selection and the boosting gate.
+Diabetes is an iid table, so shuffled folds are fine here. For
+temporal data pass a blocked cv splitter instead (for example
+TimeSeriesSplit); shuffled or stratified folds leak regime neighbors
+across the fold boundary and every diagnostic would chase the leak.
+The functional core (conformal_cqr, caruana, boost_gate, and
+friends) is shown at the end for when you already have OOF
+predictions or quantile matrices of your own.
 
 Data is kept small and num_estimators low so this runs on CPU in a
 couple of minutes. Raise both for real work.
@@ -29,15 +33,16 @@ from sklearn.model_selection import KFold, train_test_split
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from kogumo import (KogumoRegressor, boost_gate, boost_shrinkage, caruana,
-                    conformal_cqr, conformal_mondrian)
+from kogumo import (CaruanaEnsemble, ConformalRegressor, KogumoRegressor,
+                    ResidualBoostingRegressor, boost_gate, boost_shrinkage,
+                    caruana, conformal_cqr, conformal_mondrian)
 
 CHECKPOINT = os.environ.get("KOGUMO_CHECKPOINT") or None
 
 
 def make_kogumo(context_size=None):
     return KogumoRegressor(
-        tier="zepto", num_estimators=2, context_size=context_size,
+        tier="zepto", num_estimators=4, context_size=context_size,
         random_state=0, checkpoint=CHECKPOINT,
     )
 
@@ -55,125 +60,126 @@ def coverage_width(lower, upper, y):
 data = load_diabetes(as_frame=True).frame
 X = data.drop(columns="target")
 y = data["target"].to_numpy()
-# Subsample for speed: 240 dev rows for OOF work, 120 held-out test rows.
+# Subsample for speed: 300 dev rows, 120 held-out test rows.
 X_dev, X_test, y_dev, y_test = train_test_split(
-    X.iloc[:360], y[:360], test_size=120, random_state=0
+    X.iloc[:420], y[:420], test_size=120, random_state=0
 )
 X_dev = X_dev.reset_index(drop=True)
 X_test = X_test.reset_index(drop=True)
 print(f"dev {len(y_dev)} rows, test {len(y_test)} rows, "
       f"checkpoint {'local file' if CHECKPOINT else 'Hugging Face zepto'}")
 
-# -- honest OOF predictions ---------------------------------------------
-# Two kogumo context variants plus two sklearn candidates. q_oof keeps
-# the full 99 quantiles from the full-context variant for conformal
-# calibration later.
-folds = list(KFold(n_splits=3, shuffle=True, random_state=0).split(X_dev))
-q_oof = np.zeros((len(y_dev), 99))
-oof = pd.DataFrame(index=range(len(y_dev)),
-                   columns=["kogumo_full", "kogumo_ctx64", "ridge", "extra_trees"],
-                   dtype=float)
-kogumo_full = make_kogumo()
-kogumo_ctx64 = make_kogumo(context_size=64)
-for train_idx, val_idx in folds:
-    kogumo_full.use(X_dev.iloc[train_idx], y_dev[train_idx])
-    q_oof[val_idx] = kogumo_full.predict_quantiles(X_dev.iloc[val_idx])
-    oof.loc[val_idx, "kogumo_full"] = np.median(q_oof[val_idx], axis=1)
-
-    kogumo_ctx64.use(X_dev.iloc[train_idx], y_dev[train_idx])
-    oof.loc[val_idx, "kogumo_ctx64"] = kogumo_ctx64.predict(X_dev.iloc[val_idx])
-
-    ridge = make_pipeline(StandardScaler(), Ridge())
-    ridge.fit(X_dev.iloc[train_idx], y_dev[train_idx])
-    oof.loc[val_idx, "ridge"] = ridge.predict(X_dev.iloc[val_idx])
-
-    trees = ExtraTreesRegressor(n_estimators=200, random_state=0)
-    trees.fit(X_dev.iloc[train_idx], y_dev[train_idx])
-    oof.loc[val_idx, "extra_trees"] = trees.predict(X_dev.iloc[val_idx])
-
-print("\nsingle-candidate OOF RMSE:")
-for name in oof.columns:
-    print(f"  {name:14s} {rmse(oof[name].to_numpy(), y_dev):.2f}")
-
-# -- Caruana ensemble selection ------------------------------------------
-ensemble = caruana(oof, y_dev)
-print(f"\nCaruana picks: {ensemble.picks}")
-print(f"Caruana weights: "
-      f"{ {k: round(v, 3) for k, v in ensemble.weights.items() if v > 0} }")
-print(f"Caruana OOF RMSE {ensemble.oof_rmse:.2f} "
-      f"(best single {min(ensemble.single_rmse.values()):.2f})")
-
-# -- gated residual boosting ---------------------------------------------
-# Second pass: predict the base model's residuals. The residual target
-# for each training row is its honest OOF residual, and each fold's
-# residual model never sees that fold, so resid_oof is honest too.
-# Never train a residual model on in-context residuals; those leak.
-base_oof = oof["kogumo_full"].to_numpy()
-resid_target = y_dev - base_oof
-resid_oof = np.zeros(len(y_dev))
-for train_idx, val_idx in folds:
-    kogumo_full.use(X_dev.iloc[train_idx], resid_target[train_idx])
-    resid_oof[val_idx] = kogumo_full.predict(X_dev.iloc[val_idx])
-
-gate = boost_gate(base_oof, resid_oof, y_dev)
-shrinkage = boost_shrinkage(base_oof, resid_oof, y_dev)
-print(f"\nboost gate: boost={gate.boost}, resid_corr={gate.resid_corr:.3f} "
-      f"({gate.reason})")
-print(f"boost shrinkage: lr={shrinkage.lr:.2f}, OOF RMSE "
-      f"{shrinkage.base_rmse:.2f} -> {shrinkage.oof_rmse:.2f}")
-boosted = gate.boost and shrinkage.lr > 0
-
-# -- test predictions -----------------------------------------------------
-kogumo_full.use(X_dev, y_dev)
-q_test = kogumo_full.predict_quantiles(X_test)
-test_pred = {"kogumo_full": np.median(q_test, axis=1)}
-if ensemble.weights["kogumo_ctx64"] > 0:
-    kogumo_ctx64.use(X_dev, y_dev)
-    test_pred["kogumo_ctx64"] = kogumo_ctx64.predict(X_test)
-ridge = make_pipeline(StandardScaler(), Ridge()).fit(X_dev, y_dev)
-test_pred["ridge"] = ridge.predict(X_test)
-trees = ExtraTreesRegressor(n_estimators=200, random_state=0).fit(X_dev, y_dev)
-test_pred["extra_trees"] = trees.predict(X_test)
-
-ensemble_test = sum(
-    ensemble.weights[name] * test_pred[name]
-    for name in oof.columns if ensemble.weights[name] > 0
+# -- conformal intervals --------------------------------------------------
+# ConformalRegressor holds out 25% of the dev rows for calibration;
+# the base model only ever sees the other 75% as context. CQR gives
+# one correction for all rows, Mondrian one per predicted-median
+# quintile. Same seed, so both use the same split and context.
+conformal = ConformalRegressor(
+    estimator=make_kogumo(), alpha=0.2, calibration_size=0.25,
+    random_state=0,
 )
-print(f"\ntest RMSE kogumo_full {rmse(test_pred['kogumo_full'], y_test):.2f}, "
-      f"Caruana ensemble {rmse(ensemble_test, y_test):.2f} "
+conformal.use(X_dev, y_dev)
+lower, upper = conformal.predict_interval(X_test)
+cqr_cov, cqr_width = coverage_width(lower, upper, y_test)
+raw_q = conformal.estimator_.predict_quantiles(X_test)
+raw_cov, raw_width = coverage_width(raw_q[:, 9], raw_q[:, 89], y_test)
+
+mondrian = ConformalRegressor(
+    estimator=make_kogumo(), alpha=0.2, method="mondrian",
+    calibration_size=0.25, n_groups=5, random_state=0,
+)
+mondrian.use(X_dev, y_dev)
+mond_lower, mond_upper = mondrian.predict_interval(X_test)
+mond_cov, mond_width = coverage_width(mond_lower, mond_upper, y_test)
+
+print(f"\nconformal test RMSE (median) "
+      f"{rmse(conformal.predict(X_test), y_test):.2f} "
       f"(target std {y_test.std():.2f})")
-
-if boosted:
-    kogumo_full.use(X_dev, resid_target)
-    boosted_test = (test_pred["kogumo_full"]
-                    + shrinkage.lr * kogumo_full.predict(X_test))
-    print(f"test RMSE boosted kogumo_full {rmse(boosted_test, y_test):.2f}")
-else:
-    print("boosting refused or lr = 0; no boosted test prediction")
-
-# -- conformal calibration ------------------------------------------------
-# Calibrate on the honest OOF quantiles, apply to the test quantiles.
-# Note the test model saw all dev rows as context while calibration
-# rows were predicted from 2/3 of dev, so calibration is slightly
-# conservative. CQR fixes aggregate coverage; Mondrian gives each
-# predicted-median quintile its own correction for regime-conditional
-# coverage.
-raw_cov, raw_width = coverage_width(q_test[:, 9], q_test[:, 89], y_test)
-cqr = conformal_cqr(q_oof, y_dev, q_test, alpha=0.2)
-cqr_cov, cqr_width = coverage_width(cqr.lower, cqr.upper, y_test)
-mondrian = conformal_mondrian(
-    q_oof, y_dev, q_test,
-    group_cal=np.median(q_oof, axis=1),
-    group_test=np.median(q_test, axis=1),
-    alpha=0.2, n_groups=5,
-)
-mond_cov, mond_width = coverage_width(mondrian.lower, mondrian.upper, y_test)
-
-print(f"\nP10-P90 interval on test (nominal coverage 0.80):")
+print(f"P10-P90 interval on test (nominal coverage 0.80):")
 print(f"  raw       coverage {raw_cov:.3f}, mean width {raw_width:.1f}")
 print(f"  CQR       coverage {cqr_cov:.3f}, mean width {cqr_width:.1f} "
-      f"(correction {cqr.correction:.1f}, "
-      f"raw calibration coverage {cqr.raw_cal_coverage:.3f})")
+      f"(correction {conformal.correction_:.1f}, "
+      f"raw calibration coverage {conformal.raw_cal_coverage_:.3f})")
 print(f"  Mondrian  coverage {mond_cov:.3f}, mean width {mond_width:.1f} "
       f"(per-quintile corrections "
-      f"{np.round(mondrian.corrections, 1).tolist()})")
+      f"{np.round(mondrian.corrections_, 1).tolist()})")
+
+# -- Caruana ensemble selection -------------------------------------------
+# Candidates can be any sklearn regressors: kogumo tiers or context
+# variants, pipelines, trees. Selection runs on honest OOF
+# predictions (3 shuffled folds, fine for this iid table), then every
+# candidate is refitted on all dev rows.
+ensemble = CaruanaEnsemble(
+    [
+        ("kogumo", make_kogumo()),
+        ("kogumo_ctx64", make_kogumo(context_size=64)),
+        ("ridge", make_pipeline(StandardScaler(), Ridge())),
+        ("extra_trees", ExtraTreesRegressor(n_estimators=200,
+                                            random_state=0)),
+    ],
+    cv=KFold(n_splits=3, shuffle=True, random_state=0),
+)
+ensemble.use(X_dev, y_dev)
+print(f"\nCaruana picks: {ensemble.picks_}")
+print(f"Caruana weights: "
+      f"{ {k: round(v, 3) for k, v in ensemble.weights_.items() if v > 0} }")
+print(f"Caruana OOF RMSE {ensemble.oof_rmse_:.2f} "
+      f"(singles: "
+      f"{ {k: round(v, 2) for k, v in ensemble.single_rmse_.items()} })")
+print(f"Caruana test RMSE {rmse(ensemble.predict(X_test), y_test):.2f}")
+
+# -- gated residual boosting ----------------------------------------------
+# Default residual estimator is a clone of the base, so this boosts
+# kogumo with kogumo. The gate decides from the OOF residual
+# correlation; if it refuses, predict() is the base model alone and
+# gate_ says why.
+boosted = ResidualBoostingRegressor(
+    estimator=make_kogumo(),
+    cv=KFold(n_splits=3, shuffle=True, random_state=0),
+)
+boosted.use(X_dev, y_dev)
+print(f"\nboost gate: boost={boosted.gate_.boost}, "
+      f"resid_corr={boosted.resid_corr_:.3f} ({boosted.gate_.reason})")
+print(f"boost shrinkage: {boosted.shrinkage_:.2f}, OOF RMSE "
+      f"{boosted.base_oof_rmse_:.2f} -> {boosted.oof_rmse_:.2f}")
+print(f"boosted test RMSE {rmse(boosted.predict(X_test), y_test):.2f}")
+
+# -- low-level functional core --------------------------------------------
+# The wrappers above are built on these functions. Use them directly
+# when you already have honest OOF predictions or quantile matrices,
+# for example from blocked folds on temporal data. Small synthetic
+# arrays here, just to show the shapes.
+rng = np.random.default_rng(0)
+median_cal = rng.normal(size=200)
+y_cal = median_cal + rng.normal(scale=1.5, size=200)
+offsets = (np.arange(1, 100) / 100.0 - 0.5) * 2.0
+q_cal = median_cal[:, None] + offsets[None, :]
+median_test = rng.normal(size=50)
+q_test = median_test[:, None] + offsets[None, :]
+
+cal = conformal_cqr(q_cal, y_cal, q_test, alpha=0.2)
+cal_g = conformal_mondrian(q_cal, y_cal, q_test,
+                           group_cal=median_cal, group_test=median_test,
+                           alpha=0.2, n_groups=5)
+print(f"\nlow-level conformal_cqr correction {cal.correction:.2f}, "
+      f"raw calibration coverage {cal.raw_cal_coverage:.3f}")
+print(f"low-level conformal_mondrian corrections "
+      f"{np.round(cal_g.corrections, 2).tolist()}")
+
+oof = pd.DataFrame({
+    "noisy": y_cal + rng.normal(scale=0.5, size=200),
+    "noisier": y_cal + rng.normal(scale=1.0, size=200),
+    "shifted": y_cal + 1.0,
+})
+sel = caruana(oof, y_cal)
+print(f"low-level caruana weights "
+      f"{ {k: round(v, 3) for k, v in sel.weights.items()} }, "
+      f"OOF RMSE {sel.oof_rmse:.2f}")
+
+base_oof = median_cal
+resid_oof = 0.8 * (y_cal - base_oof) + rng.normal(scale=0.5, size=200)
+gate = boost_gate(base_oof, resid_oof, y_cal)
+shrink = boost_shrinkage(base_oof, resid_oof, y_cal)
+print(f"low-level boost_gate boost={gate.boost}, "
+      f"resid_corr={gate.resid_corr:.3f}; "
+      f"boost_shrinkage lr={shrink.lr:.2f}")
