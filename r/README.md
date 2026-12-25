@@ -195,7 +195,9 @@ which context rows move a prediction, it is not causal.
 Adapters: `kogumo_dalex()` and `kogumo_iml()` build DALEX and iml
 explainers when those packages are installed (Suggests only, with an
 informative error otherwise). Worked example:
-`vignette("explainability", package = "kogumo")`.
+`vignette("explainability", package = "kogumo")`. Plots: `plot()`
+methods on the result classes return ggplot2 figures (ggplot2 in
+Suggests only); the frames stay the source of truth.
 
 ## Python and R parity
 
@@ -219,6 +221,7 @@ informative error otherwise). Worked example:
 | local explanation (occlusion) | `explain_prediction()` | `kogumo_explain()` |
 | calibration report | `calibration_report()` | `kogumo_calibration()` |
 | explainability adapters | `shap_predict_fn()`, sklearn inspection | `kogumo_dalex()`, `kogumo_iml()` (Suggests) |
+| explainability plots | `plot_importance()`, `plot_pdp()`, `plot_ale()`, `plot_calibration()`, `plot_explanation()`, `plot_context_influence()` (plotnine, viz extra) | `plot()` methods on result classes (ggplot2, Suggests) |
 
 Quantile column arguments are 1-based here (`lower = 10, upper = 90`
 for p10/p90) and 0-based in Python (`lower=9, upper=89`); defaults
