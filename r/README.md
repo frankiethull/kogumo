@@ -26,8 +26,13 @@ Complete and parity-tested against the Python implementation:
 - Fine-tuning in native R torch (`kogumo_finetune()`), including
   freeze modes, LoRA, and teacher distillation, with adapted
   weights saved as safetensors (`kogumo_save_weights()`).
-- Native extensions: Caruana ensemble selection, gated residual
-  boosting, CQR and Mondrian conformal calibration.
+- Native extensions, two layers: readable pipe-friendly S3
+  interfaces (`kogumo_oof()`, `kogumo_conformal()`,
+  `kogumo_ensemble()`, `kogumo_boost()`, `kogumo_weights()`) over
+  functional cores for Caruana ensemble selection, gated residual
+  boosting, and CQR and Mondrian conformal calibration. No hard
+  tidymodels or tibble dependency; frames are tibbles when tibble
+  is installed, data frames otherwise.
 
 Parity on a fixed fixture (64 context rows, 16 query rows, 7
 columns, with missing values), max absolute quantile difference
@@ -74,10 +79,42 @@ predict(model, new_data = test, type = "numeric")
 predict(model, new_data = test, type = "median")
 q <- predict(model, new_data = test, type = "quantile")  # q001..q099
 
-# Extensions on out-of-fold predictions and quantile matrices:
-sel <- kogumo_caruana(oof, y)
+# Readable extensions. Honest out-of-fold predictions first
+# (blocked = TRUE for temporal data, shuffled folds leak regime
+# neighbors there):
+oof <- kogumo_oof(y ~ ., data = train, tier = "zepto", folds = 5,
+                  seed = 1)
+# .row, y, .pred, .pred_median, .pred_lower, .pred_upper, fold
+
+# Calibrated intervals. Calibration rows must not be context rows;
+# with no calibration set, kogumo_conformal(model) holds out part
+# of the stored context and refits on the rest.
+cal <- model |>
+  kogumo_conformal(calibration = calibration, alpha = 0.2,
+                   method = "mondrian")
+predict(cal, new_data = test, type = "interval")
+# .pred (median), .pred_lower, .pred_upper
+
+# Caruana ensemble selection over candidate fits, on OOF medians:
+ens <- kogumo_ensemble(
+  list(zepto = model,
+       femto = kogumo_use(y ~ ., data = train, tier = "femto")),
+  folds = 5, seed = 1)
+kogumo_weights(ens)   # candidate, weight, count
+predict(ens, new_data = test, type = "quantile")
+
+# Gated residual boosting. The gate refuses when OOF residuals
+# anti-correlate (temporal regime data); then predict() is the
+# base model alone and the refusal is the result.
+boosted <- model |> kogumo_boost(folds = 5, seed = 1)
+boosted
+predict(boosted, new_data = test, type = "median")
+
+# The functional cores underneath, for OOF predictions and
+# quantile matrices you already have:
+sel <- kogumo_caruana(oof_matrix, y)
 gate <- kogumo_boost_gate(base_oof, resid_oof, y)
-cal <- kogumo_conformal_cqr(q_cal, y_cal, q_test, alpha = 0.2)
+cal_core <- kogumo_conformal_cqr(q_cal, y_cal, q_test, alpha = 0.2)
 ```
 
 ## Fine-tuning and distillation
@@ -122,9 +159,9 @@ reloaded <- kogumo_use(y ~ ., data = train, tier = "zepto",
 Worked examples ship as vignettes:
 `vignette("finetune-distill", package = "kogumo")` for freeze modes,
 teacher choice, and reading the validation history, and
-`vignette("extensions", package = "kogumo")` for honest out-of-fold
-generation, the boosting gate, Caruana weights, and CQR/Mondrian
-coverage.
+`vignette("extensions", package = "kogumo")` for the readable
+interfaces, honest out-of-fold generation, the boosting gate,
+Caruana weights, and CQR/Mondrian coverage.
 
 ## Python and R parity
 
@@ -137,6 +174,10 @@ coverage.
 | conformal (CQR + Mondrian) | `conformal_cqr()`, `conformal_mondrian()` | `kogumo_conformal_cqr()`, `kogumo_conformal_mondrian()` |
 | Caruana ensemble selection | `caruana()` | `kogumo_caruana()` |
 | boosting gate + shrinkage | `boost_gate()`, `boost_shrinkage()` | `kogumo_boost_gate()`, `kogumo_boost_shrinkage()` |
+| readable conformal | `ConformalRegressor` | `kogumo_conformal()` |
+| readable ensemble | `CaruanaEnsemble` | `kogumo_ensemble()`, `kogumo_weights()` |
+| readable boosting | `ResidualBoostingRegressor` | `kogumo_boost()` |
+| out-of-fold predictions | cross-validation over `use()` | `kogumo_oof()` |
 | save adapted weights | `save_checkpoint(model, path)` | `kogumo_save_weights(object, path)` |
 
 Quantile column arguments are 1-based here (`lower = 10, upper = 90`
@@ -152,7 +193,12 @@ already encode this in both packages.
   memory on CPU.
 - Extensions are native R arithmetic on out-of-fold predictions.
   They never needed Python; only the core model did, and the
-  translation removes that.
+  translation removes that. The readable layer
+  (`kogumo_oof()` / `kogumo_conformal()` / `kogumo_ensemble()` /
+  `kogumo_boost()`) is S3 over those cores, tidymodels-shaped
+  (`.pred`, `.pred_lower`, `.pred_upper`) with no hard tidymodels,
+  tibble, or generics dependency, and no `tidy()` / `glance()`
+  generics defined.
 - Split strategy is a first-class concern wherever selection or
   calibration uses folds: stratified for iid tables, blocked for
   temporal data. Stratified folds leak regime neighbors on time
