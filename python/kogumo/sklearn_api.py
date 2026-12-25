@@ -115,7 +115,7 @@ def _as_numeric_target(y, n_samples: int) -> np.ndarray:
     return values
 
 
-class KogumoRegressor(BaseEstimator, RegressorMixin):
+class KogumoRegressor(RegressorMixin, BaseEstimator):
     """Pretrained Kogumo tabular foundation model as a sklearn regressor.
 
     Parameters

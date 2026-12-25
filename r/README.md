@@ -163,6 +163,42 @@ teacher choice, and reading the validation history, and
 interfaces, honest out-of-fold generation, the boosting gate,
 Caruana weights, and CQR/Mondrian coverage.
 
+## Explainability
+
+Context models need their own interpretability: generic SHAP answers
+the wrong question half the time when predictions come from labeled
+context rows. The native tools return tidy frames (tibble when
+installed, data frame otherwise):
+
+```r
+# Query scope permutes query columns (what the prediction relies on).
+# Context scope permutes the stored context and refits (what the
+# learned relationship relies on). Held-out data is preferred for the
+# query set; the stored context as query is in-context and optimistic.
+importance <- kogumo_importance(model, data = test, scope = "both")
+
+pdp <- kogumo_pdp(model, data = test, feature = "age")
+effects <- kogumo_ale(model, data = test, feature = "age")
+influence <- kogumo_context_influence(model, new_data = test)
+near <- kogumo_nearest_context(model, new_data = test, k = 5)
+local <- kogumo_explain(model, new_data = test[1, ])
+calibration <- kogumo_calibration(y_test,
+                                  predict(model, test, type = "quantile"))
+calibration  # coverage by predicted-median group, PIT, pinball
+```
+
+Caveats, stated plainly: correlated features split permutation
+importance between them. Occlusion contributions are not Shapley
+values and need not sum to the prediction. Context influence shows
+which context rows move a prediction, it is not causal.
+
+Adapters: `kogumo_dalex()` and `kogumo_iml()` build DALEX and iml
+explainers when those packages are installed (Suggests only, with an
+informative error otherwise). Worked example:
+`vignette("explainability", package = "kogumo")`. Plots: `plot()`
+methods on the result classes return ggplot2 figures (ggplot2 in
+Suggests only); the frames stay the source of truth.
+
 ## Python and R parity
 
 | feature | Python | R |
@@ -179,6 +215,13 @@ Caruana weights, and CQR/Mondrian coverage.
 | readable boosting | `ResidualBoostingRegressor` | `kogumo_boost()` |
 | out-of-fold predictions | cross-validation over `use()` | `kogumo_oof()` |
 | save adapted weights | `save_checkpoint(model, path)` | `kogumo_save_weights(object, path)` |
+| permutation importance | `permutation_importance(scope="query"/"context"/"both")` | `kogumo_importance(scope = ...)` |
+| PDP / ALE | `partial_dependence()`, `ale()` | `kogumo_pdp()`, `kogumo_ale()` |
+| context influence / nearest context | `context_influence()`, `nearest_context()` | `kogumo_context_influence()`, `kogumo_nearest_context()` |
+| local explanation (occlusion) | `explain_prediction()` | `kogumo_explain()` |
+| calibration report | `calibration_report()` | `kogumo_calibration()` |
+| explainability adapters | `shap_predict_fn()`, sklearn inspection | `kogumo_dalex()`, `kogumo_iml()` (Suggests) |
+| explainability plots | `plot_importance()`, `plot_pdp()`, `plot_ale()`, `plot_calibration()`, `plot_explanation()`, `plot_context_influence()` (plotnine, viz extra) | `plot()` methods on result classes (ggplot2, Suggests) |
 
 Quantile column arguments are 1-based here (`lower = 10, upper = 90`
 for p10/p90) and 0-based in Python (`lower=9, upper=89`); defaults

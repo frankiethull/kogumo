@@ -1,3 +1,27 @@
+# kogumo 0.4.0
+
+* Add explainability tools built for context models, in both
+  languages. R gains `kogumo_importance()` (permutation importance
+  with query, context, and both scopes: permuting query columns and
+  permuting the stored context answer different questions),
+  `kogumo_pdp()` and `kogumo_ale()` (median, mean, and interval
+  width over a feature grid), `kogumo_context_influence()`
+  (leave-block-out context shifts) and `kogumo_nearest_context()`,
+  `kogumo_explain()` (local occlusion contributions, not Shapley
+  values), and `kogumo_calibration()` (coverage overall and by
+  predicted-median group, PIT summary, pinball by level). Tidy
+  frames out, plain-sentence print methods.
+* Add DALEX and iml adapters `kogumo_dalex()` and `kogumo_iml()`,
+  Suggests only, with informative errors when the packages are not
+  installed. Python gains the matching `permutation_importance()`,
+  `partial_dependence()`, `ale()`, `context_influence()`,
+  `nearest_context()`, `explain_prediction()`,
+  `calibration_report()`, and `shap_predict_fn()` (a plain callable
+  for shap explainers, no shap dependency), plus scikit-learn
+  inspection compatibility through the estimator tags.
+* Worked examples: `vignette("explainability", package = "kogumo")`
+  and `python/examples/explainability.py`.
+
 # kogumo 0.3.0
 
 * Add readable extension interfaces in both languages. R gains

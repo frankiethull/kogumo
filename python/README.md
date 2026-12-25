@@ -240,6 +240,51 @@ cal_g = conformal_mondrian(q_cal, y_cal, q_test,
 lo, hi = cal_g.lower, cal_g.upper          # also .corrections, .edges
 ```
 
+## Explainability
+
+Context models need their own interpretability: generic SHAP answers
+the wrong question half the time when predictions come from labeled
+context rows. The native tools return tidy DataFrames:
+
+```python
+from kogumo import (ale, calibration_report, context_influence,
+                    explain_prediction, nearest_context,
+                    partial_dependence, permutation_importance,
+                    shap_predict_fn)
+
+# Query scope permutes query columns (what the prediction relies on).
+# Context scope permutes the stored context and refits (what the
+# learned relationship relies on). Different questions, both useful.
+importance = permutation_importance(model, X_test, y_test, scope="both")
+
+pdp = partial_dependence(model, X_test, "age")   # median, mean, interval width
+effects = ale(model, X_test, "age")              # accumulated local effects
+influence = context_influence(model, X_test)     # leave-block-out context shifts
+near = nearest_context(model, X_test, k=5)       # closest context rows
+local = explain_prediction(model, X_test.iloc[[0]])  # occlusion contributions
+report = calibration_report(y_test, model.predict_quantiles(X_test))
+print(report)  # coverage overall and by predicted-median decile, PIT, pinball
+```
+
+Caveats, stated plainly: correlated features split permutation
+importance between them. Occlusion contributions are not Shapley
+values and need not sum to the prediction. Context influence shows
+which context rows move a prediction, it is not causal. Recipe sign
+flips are handled inside the model, so these tools report effects in
+original feature space.
+
+Adapters: `shap_predict_fn(model)` returns a plain median-prediction
+callable for `shap.KernelExplainer` and friends, with no shap
+dependency here. scikit-learn inspection tools also work through the
+estimator today: `sklearn.inspection.permutation_importance` and
+`sklearn.inspection.partial_dependence` both run on a fitted
+`KogumoRegressor`. Plots: `plot_importance()`, `plot_pdp()`, `plot_ale()`,
+`plot_calibration()`, `plot_explanation()`, and
+`plot_context_influence()` turn the result frames into plotnine
+figures (optional `viz` extra, `pip install plotnine`). The
+frames stay the source of truth; plots are views of them.
+Worked example: `examples/explainability.py`.
+
 ## Python and R parity
 
 | feature | Python | R |
@@ -255,6 +300,13 @@ lo, hi = cal_g.lower, cal_g.upper          # also .corrections, .edges
 | Caruana core | `caruana()` | `kogumo_caruana()` |
 | boosting gate + shrinkage core | `boost_gate()`, `boost_shrinkage()` | `kogumo_boost_gate()`, `kogumo_boost_shrinkage()` |
 | save adapted weights | `save_checkpoint(model, path)` | `kogumo_save_weights(object, path)` |
+| permutation importance | `permutation_importance(scope="query"/"context"/"both")` | `kogumo_importance(scope = ...)` |
+| PDP / ALE | `partial_dependence()`, `ale()` | `kogumo_pdp()`, `kogumo_ale()` |
+| context influence / nearest context | `context_influence()`, `nearest_context()` | `kogumo_context_influence()`, `kogumo_nearest_context()` |
+| local explanation (occlusion) | `explain_prediction()` | `kogumo_explain()` |
+| calibration report | `calibration_report()` | `kogumo_calibration()` |
+| explainability adapters | `shap_predict_fn()`, sklearn inspection | `kogumo_dalex()`, `kogumo_iml()` (Suggests) |
+| explainability plots | `plot_importance()`, `plot_pdp()`, `plot_ale()`, `plot_calibration()`, `plot_explanation()`, `plot_context_influence()` (plotnine, viz extra) | `plot()` methods on result classes (ggplot2, Suggests) |
 
 Quantile column arguments are 0-based here (`lower=9, upper=89` for
 p10/p90) and 1-based in R (`lower = 10, upper = 90`); defaults

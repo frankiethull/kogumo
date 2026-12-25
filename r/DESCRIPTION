@@ -1,6 +1,6 @@
 Package: kogumo
 Title: Tiny Tabular Foundation Models for Regression, Pure R Torch
-Version: 0.3.0
+Version: 0.4.0
 Authors@R: person("Francis Thomas", "Hull", email = "frankiethull@proton.me", role = c("aut", "cre"))
 Description: A suite of little Kumo tabular foundation models (micro to
     zepto, 3.67M to 0.18M parameters, 99-quantile in-context regression),
@@ -17,6 +17,9 @@ Imports:
     torch (>= 0.13.0),
     safetensors
 Suggests:
+    DALEX,
+    ggplot2,
+    iml,
     knitr,
     rmarkdown,
     testthat (>= 3.0.0),

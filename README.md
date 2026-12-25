@@ -14,9 +14,12 @@ This repository is a metarepo with two implementations:
   (max quantile difference under 1e-5 per tier).
 
 Both packages expose the same feature surface, including fine-tuning,
-distillation, and the post-hoc extensions (conformal calibration,
-Caruana ensemble selection, gated residual boosting). See the parity
-table below.
+distillation, the post-hoc extensions (conformal calibration, Caruana
+ensemble selection, gated residual boosting), and explainability tools
+built for context models (query vs context permutation importance,
+PDP/ALE, context influence, local occlusion, calibration reports, with plotnine plots in
+Python and ggplot2 plot methods in R, both optional).
+See the parity table below.
 
 Checkpoints live on Hugging Face:
 [Little Kumo collection](https://huggingface.co/collections/Nanite-Labs/little-kumo-nano-tabular-foundation-models)
@@ -71,10 +74,23 @@ ens.fit(X_train, y_train)
 ens.weights_
 ```
 
+Explainability is native and context-aware:
+
+```python
+from kogumo import permutation_importance, explain_prediction, calibration_report
+
+# scope="query": permute query columns. scope="context": permute the
+# stored context and refit. Different questions, both reported.
+importance = permutation_importance(model, X_test, y_test, scope="both")
+local = explain_prediction(model, X_test.iloc[[0]])  # occlusion, not Shapley
+report = calibration_report(y_test, model.predict_quantiles(X_test))
+```
+
 Fine-tuning, distillation, and the low-level extension functions
 (`conformal_cqr`, `caruana`, `boost_gate`, and friends) are covered in
 [python/README.md](python/README.md), with runnable examples in
-`python/examples/` (including a fine-tune and distillation notebook).
+`python/examples/` (including a fine-tune and distillation notebook
+and an explainability worked example).
 
 Full guide, fine-tuning, and caveats: [python/README.md](python/README.md).
 
@@ -120,9 +136,19 @@ ens <- list(micro = fit_micro, atto = fit_atto, zepto = fit_zepto) |>
 kogumo_weights(ens)
 ```
 
+Explainability mirrors Python, tidy frames out:
+
+```r
+importance <- kogumo_importance(model, data = test, scope = "both")
+local <- kogumo_explain(model, new_data = test[1, ])
+calibration <- kogumo_calibration(y_test,
+                                  predict(model, test, type = "quantile"))
+```
+
 Full guide and status: [r/README.md](r/README.md). Worked examples
-ship as vignettes: `vignette("extensions", package = "kogumo")` and
-`vignette("finetune-distill", package = "kogumo")`.
+ship as vignettes: `vignette("extensions", package = "kogumo")`,
+`vignette("finetune-distill", package = "kogumo")`, and
+`vignette("explainability", package = "kogumo")`.
 
 ## Python and R parity
 
@@ -140,6 +166,13 @@ ship as vignettes: `vignette("extensions", package = "kogumo")` and
 | Caruana core | `caruana()` | `kogumo_caruana()` |
 | boosting core (gate + shrinkage) | `boost_gate()`, `boost_shrinkage()` | `kogumo_boost_gate()`, `kogumo_boost_shrinkage()` |
 | save adapted weights | `save_checkpoint(model, path)` | `kogumo_save_weights(object, path)` |
+| permutation importance | `permutation_importance(scope="query"/"context"/"both")` | `kogumo_importance(scope = ...)` |
+| PDP / ALE | `partial_dependence()`, `ale()` | `kogumo_pdp()`, `kogumo_ale()` |
+| context influence / nearest context | `context_influence()`, `nearest_context()` | `kogumo_context_influence()`, `kogumo_nearest_context()` |
+| local explanation (occlusion) | `explain_prediction()` | `kogumo_explain()` |
+| calibration report | `calibration_report()` | `kogumo_calibration()` |
+| explainability adapters | `shap_predict_fn()`, sklearn inspection | `kogumo_dalex()`, `kogumo_iml()` (Suggests) |
+| explainability plots | `plot_importance()`, `plot_pdp()`, `plot_ale()`, `plot_calibration()`, `plot_explanation()`, `plot_context_influence()` (plotnine, viz extra) | `plot()` methods on result classes (ggplot2, Suggests) |
 
 One indexing difference to know: quantile column arguments are
 0-based in Python (`lower=9, upper=89` for p10/p90) and 1-based in R

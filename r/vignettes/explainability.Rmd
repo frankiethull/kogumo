@@ -1,0 +1,232 @@
+---
+title: "Explainability: query-side and context-side tools for an in-context model"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Explainability: query-side and context-side tools for an in-context model}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+A kogumo fit trains nothing. The checkpoint is pretrained and the
+context rows are the model, so explainability has to answer two
+different questions. Query-side tools ask how predictions move when
+a query feature changes: permutation importance on query rows,
+partial dependence, accumulated local effects, and per-row
+occlusion. Context-side tools ask how predictions move when the
+stored context changes: permutation importance on context columns,
+leave-one-block-out influence, and nearest context rows. The second
+set has no analogue in a trained model, and for an in-context model
+it is often the more useful half. The Python package mirrors these
+tools; the argument names and the caveats match.
+
+Chunks that need real weights are marked illustrative with
+`eval = FALSE`. The calibration chunk further down runs end to end
+on synthetic quantile predictions, no downloads needed.
+
+```{r}
+library(kogumo)
+```
+
+## Simulated data with known drivers
+
+The running example has a strong driver `x1`, a weak driver `x2`,
+and pure noise `x3`, so every tool below has a known right answer
+to be checked against.
+
+```{r, eval = FALSE}
+# Illustrative: needs weights (downloaded and cached on first use).
+set.seed(20261224)
+n <- 600
+train <- data.frame(x1 = rnorm(n), x2 = rnorm(n), x3 = rnorm(n))
+train$y <- 3 * train$x1 + 0.5 * train$x2 + rnorm(n, sd = 0.5)
+
+set.seed(20261225)
+query <- data.frame(x1 = rnorm(200), x2 = rnorm(200),
+                    x3 = rnorm(200))
+query$y <- 3 * query$x1 + 0.5 * query$x2 + rnorm(200, sd = 0.5)
+
+model <- kogumo_use(y ~ ., data = train, tier = "zepto",
+                    num_estimators = 8)
+model
+```
+
+The query set is held out on purpose. When query rows are also
+context rows, the model has seen the answers: residuals shrink,
+importance is optimistic, and calibration flatters the model. Every
+tool below defaults or accepts data in a way that makes the leak
+easy to commit, so the rule is worth stating once and applying
+everywhere: explain on held-out rows whenever they exist.
+
+## Permutation importance, both scopes
+
+`kogumo_importance()` permutes one feature at a time and measures
+the growth in median RMSE and in mean pinball loss over all 99
+quantile levels. `scope = "query"` permutes the query rows, the
+usual permutation importance. `scope = "context"` permutes the
+stored context column, refits at the same tier and estimator count,
+and predicts the original query rows: what did the model learn from
+that column of the context?
+
+```{r, eval = FALSE}
+# Illustrative.
+imp <- kogumo_importance(model, data = query, scope = "both",
+                         n_repeats = 5, seed = 1)
+imp
+plot(imp)  # ggplot2, optional; scopes side by side per feature
+#> kogumo permutation importance (query scope: x1 matters most,
+#> permuting it raises RMSE by ...; context scope: x1 matters
+#> most, ...).
+```
+
+On this data both scopes should rank `x1` first, `x2` second, and
+`x3` near zero. The scopes can disagree on real data, and the
+disagreement is information: a feature that matters in context but
+not in query shaped the learned mapping without moving individual
+predictions much, and the reverse pattern points at a feature the
+query rows lean on harder than the context supports.
+
+Two caveats. Correlated features split importance, because
+permuting one leaves its correlate to carry the signal, so a low
+score can mean redundant rather than unused. And permutation
+creates feature combinations that never occur in real data; part of
+every score is the model being graded off-manifold.
+
+With `data = NULL` the query rows are the stored context itself.
+That is the leaked, optimistic version. It is there for a quick
+look when no held-out data exists, not for reporting.
+
+## Partial dependence and ALE
+
+`kogumo_pdp()` sweeps a feature over a quantile grid and averages
+predictions; `kogumo_ale()` accumulates local median differences
+across quantile bins and centers them. On the simulated data both
+curves for `x1` should rise with slope near 3, and both should be
+nearly flat for `x3`.
+
+```{r, eval = FALSE}
+# Illustrative.
+pdp <- kogumo_pdp(model, data = query, feature = "x1",
+                  grid_size = 20)
+pdp$grid; pdp$pred_median; pdp$interval_width
+
+ale <- kogumo_ale(model, data = query, feature = "x1", n_bins = 10)
+ale$bin_center; ale$effect; ale$n
+plot(pdp)
+plot(ale)
+```
+
+PDP averages over the marginal distribution of the other features,
+so with correlated features it scores combinations that never occur
+and can hand a correlate's effect to the swept feature. ALE only
+moves each row to the edges of its own bin, which stays near the
+data at the price of noisier thin bins; check `n` before reading a
+wiggle. Neither curve is a causal effect of changing the feature in
+the world. Both describe the model's predictions.
+
+## Explaining one prediction
+
+`kogumo_explain()` occludes each feature of a single row in turn,
+replacing it with its context median (or the median in a supplied
+`reference`), and reports the change in predicted median and in
+interval width.
+
+```{r, eval = FALSE}
+# Illustrative.
+row <- data.frame(x1 = 2, x2 = 0, x3 = 0)
+kogumo_explain(model, new_data = row)
+#> kogumo explanation: predicted median ..., q010-q090 interval
+#> [..., ...]; x1 contributes most (... against its reference
+#> value).
+```
+
+Occlusion is not Shapley. Contributions are one feature at a time
+against a fixed reference, correlated features interact, and the
+numbers need not sum to anything. Read the ranking as "what breaks
+if this one value were typical". The reference choice matters too:
+context medians are the default, and medians from a different
+regime give a different, also legitimate, explanation.
+
+## Which context rows is this prediction leaning on?
+
+`kogumo_context_influence()` shuffles the context into blocks,
+refits leaving one block out at a time, and reports how far the
+predicted medians for the query rows move. Query rows are capped
+at the first 32, because every block costs a refit.
+
+```{r, eval = FALSE}
+# Illustrative.
+influence <- kogumo_context_influence(
+  model, new_data = query[1:16, ], n_blocks = 10, seed = 1)
+plot(influence)
+
+kogumo_nearest_context(model, new_data = query[1, ], k = 5)
+```
+
+Influence here is sensitivity, not attribution and not causation.
+Blocks are random mixtures, so influence is diluted: a block that
+moves predictions holds rows the model leans on, but a quiet block
+only proves the remaining context covers for it. Removing rows that
+move a prediction says nothing about whether those rows caused the
+outcome. `kogumo_nearest_context()` is the row-level companion,
+the closest stored examples in standardized feature space and their
+outcomes; nearest is not the same as influential, and neither is
+causal.
+
+## Calibration
+
+`kogumo_calibration()` is pure arithmetic on held-out outcomes and
+their 99-quantile predictions: q010-q090 coverage against the
+nominal 0.8, median bias, coverage by predicted-median group (the
+check that catches one regime undercovering while the aggregate
+looks fine), PIT values and their deciles (uniform when calibrated;
+U-shaped means intervals too narrow, a middle hump means too wide,
+a slope means bias), and pinball loss at five levels. This chunk
+runs: synthetic normal predictions that are calibrated by
+construction.
+
+```{r}
+set.seed(20261224)
+n <- 2000
+mu <- rnorm(n, mean = 10, sd = 3)
+y <- mu + rnorm(n)
+quantiles <- mu + outer(rep(1, n), qnorm((1:99) / 100))
+colnames(quantiles) <- sprintf("q%03d", 1:99)
+
+cal <- kogumo_calibration(y, quantiles, n_groups = 10)
+cal
+cal$by_group
+cal$pinball
+```
+
+```{r, eval = FALSE}
+# Illustrative: needs ggplot2 (Suggests only).
+plot(cal)
+```
+
+On real predictions the inputs come from held-out rows:
+`kogumo_calibration(query$y, predict(model, query, type =
+"quantile"))`. Calibration measured on context rows is not
+calibration, for the leak reason above. If coverage is off,
+`kogumo_conformal()` is the fix; this function is the diagnosis.
+
+## DALEX and iml adapters
+
+For break-down plots, Shapley values, and the rest of those
+ecosystems, `kogumo_dalex()` and `kogumo_iml()` hand the fit to
+DALEX or iml with a predict function returning the predicted
+median. Both packages are optional, in `Suggests` only; without
+them the adapters stop with an error naming the
+`install.packages()` call, and nothing else in kogumo needs them.
+
+```{r, eval = FALSE}
+# Illustrative: needs the DALEX or iml package installed.
+explainer <- kogumo_dalex(model, data = query)
+predictor <- kogumo_iml(model, data = query)
+```
+
+The adapters explain the median only. The quantile distribution
+and everything context-side stays with the native tools above.
