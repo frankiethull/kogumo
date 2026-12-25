@@ -135,6 +135,7 @@ def _to_tables(X, y, device):
     return (
         sdm.TableTensor.from_pandas(X, stypes=stypes, device=device),
         sdm.TableTensor.from_pandas(y.to_frame(), stypes={"target": "numerical"}, device=device),
+        stypes,
     )
 
 
@@ -218,7 +219,7 @@ def finetune(
     ``best_val_rmse``. See module docstring for hyperparameter guidance.
     """
     device = next(model.parameters()).device
-    x_pool, y_pool = _to_tables(X, y, device)
+    x_pool, y_pool, stypes = _to_tables(X, y, device)
     x_unl = None
     if X_unlabeled is not None:
         if teacher is None:
@@ -228,7 +229,17 @@ def finetune(
         Xu = X_unlabeled if isinstance(X_unlabeled, pd.DataFrame) else pd.DataFrame(
             X_unlabeled, columns=[f"x{i}" for i in range(np.asarray(X_unlabeled).shape[1])]
         )
-        x_unl = _sdm.TableTensor.from_pandas(Xu, stypes=_sdm.infer_stypes(Xu), device=device)
+        if Xu.shape[1] != len(stypes):
+            raise ValueError(
+                f"X_unlabeled has {Xu.shape[1]} columns, X has {len(stypes)}"
+            )
+        if list(Xu.columns) != list(stypes):
+            Xu = Xu.copy()
+            Xu.columns = list(stypes)
+        # Reuse the labeled stypes: inferring separately can disagree on
+        # binary columns (categorical in one frame, numerical in the
+        # other) and crash batch assembly.
+        x_unl = _sdm.TableTensor.from_pandas(Xu, stypes=stypes, device=device)
     if teacher is not None:
         if next(teacher.parameters()).device != device:
             raise ValueError("teacher must be on the same device as the student model")
