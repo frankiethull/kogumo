@@ -189,3 +189,27 @@ class NanoKumoTabular(ICLModel):
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(config={self.config_name!r}, q={self.num_quantiles})"
+
+
+def save_checkpoint(model: Any, path: str) -> str:
+    """Save model weights in the checkpoint format loaders expect.
+
+    Accepts a ``NanoKumoTabular`` or a fitted ``KogumoRegressor`` (its
+    wrapped model is saved). Writes ``{"model": state_dict, "config": tier}``
+    with CPU tensors, matching ``NanoKumoTabular.load_checkpoint``,
+    ``from_pretrained`` config inference, and the ``checkpoint=`` argument
+    of ``KogumoRegressor``. Use after ``finetune`` to persist adapted
+    weights. Returns ``path``.
+    """
+    inner = getattr(model, "model_", model)
+    if not isinstance(inner, NanoKumoTabular):
+        raise TypeError(
+            "save_checkpoint expects a NanoKumoTabular or a fitted "
+            f"KogumoRegressor, got {type(model).__name__}"
+        )
+    state = {
+        k: v.detach().cpu()
+        for k, v in inner.models[Task.regression].state_dict().items()
+    }
+    torch.save({"model": state, "config": inner.config_name}, path)
+    return path
