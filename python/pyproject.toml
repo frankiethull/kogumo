@@ -19,6 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest"]
+viz = ["plotnine"]
 
 [tool.setuptools.packages.find]
 include = ["kogumo*"]
