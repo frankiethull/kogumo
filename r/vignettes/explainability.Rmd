@@ -76,6 +76,7 @@ that column of the context?
 imp <- kogumo_importance(model, data = query, scope = "both",
                          n_repeats = 5, seed = 1)
 imp
+plot(imp)  # ggplot2, optional; scopes side by side per feature
 #> kogumo permutation importance (query scope: x1 matters most,
 #> permuting it raises RMSE by ...; context scope: x1 matters
 #> most, ...).
@@ -114,6 +115,8 @@ pdp$grid; pdp$pred_median; pdp$interval_width
 
 ale <- kogumo_ale(model, data = query, feature = "x1", n_bins = 10)
 ale$bin_center; ale$effect; ale$n
+plot(pdp)
+plot(ale)
 ```
 
 PDP averages over the marginal distribution of the other features,
@@ -156,8 +159,9 @@ at the first 32, because every block costs a refit.
 
 ```{r, eval = FALSE}
 # Illustrative.
-kogumo_context_influence(model, new_data = query[1:16, ],
-                         n_blocks = 10, seed = 1)
+influence <- kogumo_context_influence(
+  model, new_data = query[1:16, ], n_blocks = 10, seed = 1)
+plot(influence)
 
 kogumo_nearest_context(model, new_data = query[1, ], k = 5)
 ```
@@ -196,6 +200,11 @@ cal <- kogumo_calibration(y, quantiles, n_groups = 10)
 cal
 cal$by_group
 cal$pinball
+```
+
+```{r, eval = FALSE}
+# Illustrative: needs ggplot2 (Suggests only).
+plot(cal)
 ```
 
 On real predictions the inputs come from held-out rows:
