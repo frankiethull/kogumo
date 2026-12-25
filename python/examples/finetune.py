@@ -12,7 +12,7 @@ import torch
 from sklearn.datasets import load_diabetes
 from sklearn.model_selection import train_test_split
 
-from kogumo import NanoKumoTabular, finetune
+from kogumo import NanoKumoTabular, finetune, save_checkpoint
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 model = NanoKumoTabular.from_pretrained(
@@ -45,3 +45,9 @@ with torch.inference_mode():
 pred = out.numerical.float().cpu().numpy().mean(axis=-1)
 rmse = float(np.sqrt(np.mean((pred - X_test["target"].to_numpy()) ** 2)))
 print(f"held-out RMSE after fine-tuning: {rmse:.2f}")
+
+# Persist the adapted weights. The file loads back through
+# KogumoRegressor(tier="zepto", checkpoint=path) or
+# NanoKumoTabular.load_checkpoint(path).
+path = save_checkpoint(model, "kogumo-zepto-finetuned.pt")
+print(f"saved fine-tuned checkpoint to {path}")

@@ -126,6 +126,82 @@ while Kumo-Small-as-teacher (zero-shot 0.500) gave the best FT variants:
 counts inference context size (500 to 8,000 rows: 0.580 to 0.506) mattered more
 than the FT recipe. Full FT on large pools remains the strongest FT option.
 
+Persist adapted weights with `save_checkpoint(model, path)`; the file
+loads back through `KogumoRegressor(checkpoint=path)` or
+`NanoKumoTabular.load_checkpoint(path)`. Worked end to end, with
+freeze modes, a nano teacher, and before/after RMSE and coverage, in
+`examples/finetune_distill.ipynb`.
+
+## Extensions: conformal, ensemble selection, gated boosting
+
+Post-hoc tools that operate on out-of-fold (OOF) predictions and
+quantile matrices, native numpy, no extra dependency. They mirror the
+R package functions of the same names. The one rule that makes all of
+them honest: inputs must be out-of-fold. In-context or in-sample
+predictions leak, and selection or calibration on leaked inputs will
+mislead. For temporal data use blocked folds, not shuffled or
+stratified folds; stratified folds leak regime neighbors on time
+series.
+
+```python
+from kogumo import (boost_gate, boost_shrinkage, caruana,
+                    conformal_cqr, conformal_mondrian)
+
+# Caruana greedy ensemble selection with replacement.
+# oof: [n, n_candidates] OOF predictions, one column per candidate
+# (for example tier x context-length combinations).
+sel = caruana(oof, y, max_picks=30)
+weights = sel.weights             # dict, sums to 1; also .counts, .picks,
+                                  # .oof_rmse, .single_rmse
+
+# Gated residual boosting: fit a second pass on the base residuals
+# (also OOF), then let the residual correlation decide.
+gate = boost_gate(base_oof, resid_oof, y)
+if gate.boost:                    # gate.resid_corr > 0 by default
+    shrink = boost_shrinkage(base_oof, resid_oof, y)
+    lr = shrink.lr                # 0 when no shrinkage beats the base
+    # final = base_pred + lr * resid_pred
+
+# Conformalized quantile regression: widen the raw p10/p90 interval
+# by one correction estimated on a calibration split.
+# lower/upper are 0-based column indices into the 99 quantiles.
+cal = conformal_cqr(q_cal, y_cal, q_test, alpha=0.2)
+lo, hi = cal.lower, cal.upper              # 80% interval, test rows
+print(cal.correction, cal.raw_cal_coverage)
+
+# Mondrian CQR: a separate correction per group (default quintiles
+# of the grouping variable, typically the predicted median), for
+# when aggregate coverage looks fine but one regime undercovers.
+cal_g = conformal_mondrian(q_cal, y_cal, q_test,
+                           group_cal=median_cal, group_test=median_test,
+                           alpha=0.2, n_groups=5)
+lo, hi = cal_g.lower, cal_g.upper          # also .corrections, .edges
+```
+
+Boosting a tiny TFM with itself works on iid tables (measured OOF
+residual correlation +0.10 to +0.34) and fails on temporal regime
+data (correlation -0.34 on SP15 power prices). That is what the gate
+is for: positive residual correlation means boost, negative means
+refuse, and `boost_shrinkage` picks how much. See
+`examples/extensions.py` for a runnable version.
+
+## Python and R parity
+
+| feature | Python | R |
+|---|---|---|
+| use / fit (store context, no training) | `KogumoRegressor.use()` / `.fit()` | `kogumo_use()` / `kogumo_fit()` |
+| predict quantiles | `KogumoRegressor.predict_quantiles()` | `predict(..., type = "quantile")` |
+| fine-tune | `finetune(model, X, y, freeze=...)` | `kogumo_finetune(object, ...)` |
+| distillation | `finetune(..., teacher=..., X_unlabeled=...)` | `kogumo_finetune(..., teacher=..., x_unlabeled=...)` |
+| conformal (CQR + Mondrian) | `conformal_cqr()`, `conformal_mondrian()` | `kogumo_conformal_cqr()`, `kogumo_conformal_mondrian()` |
+| Caruana ensemble selection | `caruana()` | `kogumo_caruana()` |
+| boosting gate + shrinkage | `boost_gate()`, `boost_shrinkage()` | `kogumo_boost_gate()`, `kogumo_boost_shrinkage()` |
+| save adapted weights | `save_checkpoint(model, path)` | `kogumo_save_weights(object, path)` |
+
+Quantile column arguments are 0-based here (`lower=9, upper=89` for
+p10/p90) and 1-based in R (`lower = 10, upper = 90`); defaults
+already encode this in both packages.
+
 ## KV-cached prediction (repeated queries)
 
 For many query batches against one context, use `fit`/`predict`, the

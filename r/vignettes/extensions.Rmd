@@ -1,0 +1,288 @@
+---
+title: "Extensions: ensemble selection, gated boosting, conformal calibration"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Extensions: ensemble selection, gated boosting, conformal calibration}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+The extension functions are post-hoc tools. They do not touch the
+model weights; they operate on out-of-fold (OOF) predictions and
+quantile matrices that you produce with `kogumo_use()` and
+`predict()`. That split is deliberate: the math is plain arithmetic,
+it is identical in the Python package (`caruana()`, `boost_gate()`,
+`boost_shrinkage()`, `conformal_cqr()`, `conformal_mondrian()`), and
+it can be checked without downloading any weights. This vignette
+therefore runs end to end on simulated OOF inputs. The chunks that
+would need real weights are shown with `eval = FALSE`.
+
+```{r}
+library(kogumo)
+```
+
+## Honest out-of-fold predictions
+
+Every function below is only as honest as the folds that produced
+its inputs. In-context predictions (query rows that were also
+context rows) leak: the model has seen the answers, residuals look
+smaller and more structured than they are, and selection and
+calibration both chase the leak. Generate OOF predictions by
+holding each fold out of the context:
+
+```{r, eval = FALSE}
+# iid tables: shuffled folds are fine.
+folds <- sample(rep(1:5, length.out = nrow(train)))
+oof_q <- matrix(NA_real_, nrow(train), 99)
+for (k in 1:5) {
+  fit <- kogumo_use(y ~ ., data = train[folds != k, ],
+                    tier = "zepto", num_estimators = 8)
+  oof_q[folds == k, ] <- predict(fit, new_data = train[folds == k, ],
+                                 type = "quantile")
+}
+oof_median <- oof_q[, 50]  # q050
+```
+
+For temporal data, shuffled or stratified folds are wrong. Rows next
+to each other in time share a regime, so a shuffled fold puts regime
+neighbors on both sides of the split and every downstream number is
+optimistic. Use blocked folds instead: contiguous time blocks as
+folds, context drawn only from outside the block (or, stricter and
+usually better, only from before it), and a small embargo gap at
+block edges if features use rolling windows. The same warning
+applies to the calibration split for conformal intervals: calibrate
+on a period that resembles the period you will predict, and
+recalibrate when the regime moves.
+
+For the rest of the vignette we simulate OOF inputs directly: a
+signal, outcomes with heteroscedastic noise, and candidate OOF
+predictions with the error structure real candidates have (one
+accurate, one biased, one correlated with the first, one junk).
+
+```{r}
+set.seed(20261224)
+n <- 600
+signal <- rnorm(n, mean = 50, sd = 15)
+sigma <- 4 + 0.12 * pmax(signal - 50, 0)   # noisier at high values
+y <- signal + rnorm(n, sd = sigma)
+
+oof <- cbind(
+  zepto = signal + rnorm(n, sd = 5),
+  nano  = signal + 1.5 + rnorm(n, sd = 4),
+  atto  = signal + rnorm(n, sd = 5.5),
+  junk  = mean(y) + rnorm(n, sd = 12)
+)
+# Make atto's errors correlate with zepto's, as same-family tiers do.
+oof[, "atto"] <- 0.6 * oof[, "zepto"] + 0.4 * oof[, "atto"]
+
+rmse <- function(p) sqrt(mean((p - y)^2))
+round(apply(oof, 2, rmse), 2)
+```
+
+## Caruana ensemble selection
+
+`kogumo_caruana()` greedily builds an ensemble with replacement:
+start from the best single candidate, then repeatedly add the
+candidate whose inclusion most reduces OOF RMSE, stopping when the
+improvement falls below `tol` or `max_picks` is reached. Pick counts
+divided by total picks are the ensemble weights. Candidates are
+typically tier by context-length combinations, sometimes plus a
+non-kogumo model such as ridge or a gradient boosting fit. Anything
+with honest OOF predictions can enter.
+
+```{r}
+sel <- kogumo_caruana(oof, y, max_picks = 30)
+round(sel$weights, 3)
+sel$picks
+c(best_single = min(sel$single_rmse), ensemble = sel$oof_rmse)
+```
+
+Read the weights as a diagnostic, not just a recipe. A candidate
+with weight zero added nothing given the others, however good it
+looked alone. Two correlated candidates split weight between them.
+And with a small OOF set, greedy selection itself can overfit the
+folds: if the ensemble gain over the best single candidate is tiny,
+prefer the single candidate, or confirm the weights on a second,
+independent split before trusting them.
+
+```{r}
+ensemble_pred <- as.numeric(oof %*% sel$weights[colnames(oof)])
+rmse(ensemble_pred)
+```
+
+## Gated residual boosting
+
+Residual boosting fits a second pass on the base model's residuals
+and adds a shrunken version back: `base + lr * resid_pred`. With a
+tiny tabular foundation model as both passes, measured behavior is
+split. On iid tables it works (OOF residual correlation +0.10 to
++0.34). On temporal regime data it fails: on SP15 power prices the
+residual correlation was -0.34, and boosting made things worse. The
+correlation between the second pass's OOF predictions and the actual
+residuals is the gate that separates the two cases, so check it
+before boosting, every time.
+
+The second pass needs its own honest OOF predictions of the
+residuals, generated the same way as the base OOF predictions, with
+the residual target computed from base predictions that did not see
+the row. Reusing in-context residuals leaks exactly the structure
+you are testing for.
+
+```{r, eval = FALSE}
+# resid_oof: second-pass OOF predictions of (y - base_oof),
+# produced fold by fold with the row held out of both passes.
+gate <- kogumo_boost_gate(base_oof, resid_oof, y)
+gate$boost       # TRUE only if resid_corr > min_corr (default 0)
+gate$resid_corr
+gate$reason
+```
+
+Simulated version, first the case where residuals carry structure:
+
+```{r}
+base_oof <- oof[, "zepto"]
+resid <- y - base_oof
+resid_oof <- 0.18 * resid + rnorm(n, sd = 4.5)  # a second pass that helps
+
+gate <- kogumo_boost_gate(base_oof, resid_oof, y)
+gate
+
+shrink <- kogumo_boost_shrinkage(base_oof, resid_oof, y)
+shrink$lr
+c(base = shrink$base_rmse, boosted = shrink$oof_rmse)
+```
+
+`kogumo_boost_shrinkage()` grid-searches the shrinkage `lr` on OOF
+RMSE and returns `lr = 0` when no shrinkage beats the base, so the
+pair is safe to wire together: gate first, shrink second, apply
+`base_pred + lr * resid_pred` to test predictions only when the gate
+passes.
+
+Now the temporal-regime failure mode, where the second pass has
+learned yesterday's regime and anti-correlates with today's
+residuals:
+
+```{r}
+resid_oof_bad <- -0.2 * resid + rnorm(n, sd = 4)
+kogumo_boost_gate(base_oof, resid_oof_bad, y)
+kogumo_boost_shrinkage(base_oof, resid_oof_bad, y)$lr
+```
+
+The gate refuses and shrinkage collapses to zero. That refusal is
+the feature. If you see it on temporal data, the fix is not a
+smaller `lr`; it is blocked folds, a different second-pass model, or
+accepting the base predictions.
+
+## Conformal calibration: CQR
+
+Raw quantile intervals from a foundation model are often close to
+nominal but rarely exact, and coverage can collapse in one regime
+while the aggregate looks fine. Conformalized quantile regression
+(CQR) fixes the level with one number: on a calibration split,
+compute conformity scores `max(q_lo - y, y - q_hi)`, take their
+finite-sample conformal quantile at miscoverage `alpha`, and widen
+every test interval by that correction. The guarantee is marginal
+coverage at `1 - alpha` under exchangeability of calibration and
+test rows, which is why the calibration split must resemble the
+test period.
+
+Simulate quantile matrices whose spread is underestimated,
+especially at high values, then split calibration and test:
+
+```{r}
+median_pred <- signal + rnorm(n, sd = 3)
+# Predicted spread tracks the true error scale at ordinary values
+# but is badly under-dispersed in the high regime.
+sigma_hat <- ifelse(signal > 60, 0.55, 0.95) * sqrt(sigma^2 + 9)
+levels <- (1:99) / 100
+q_all <- median_pred + outer(sigma_hat, qnorm(levels))
+colnames(q_all) <- sprintf("q%03d", 1:99)
+
+cal_idx <- 1:300
+test_idx <- 301:600
+q_cal <- q_all[cal_idx, ];  y_cal <- y[cal_idx]
+q_test <- q_all[test_idx, ]; y_test <- y[test_idx]
+
+coverage <- function(lo, hi, truth) mean(truth >= lo & truth <= hi)
+raw_lo <- q_test[, 10]; raw_hi <- q_test[, 90]   # p10/p90, 1-based
+c(raw_test_coverage = coverage(raw_lo, raw_hi, y_test),
+  raw_mean_width = mean(raw_hi - raw_lo))
+```
+
+```{r}
+cal <- kogumo_conformal_cqr(q_cal, y_cal, q_test, alpha = 0.2)
+cal$correction
+cal$raw_cal_coverage
+c(cqr_test_coverage = coverage(cal$lower, cal$upper, y_test),
+  cqr_mean_width = mean(cal$upper - cal$lower))
+```
+
+A positive correction means the raw interval was too narrow on
+calibration; a negative one means it was too wide and CQR shrinks
+it. `lower` and `upper` are 1-based column indices into the
+quantile matrix (10 and 90 for p10/p90 at `alpha = 0.2`); the Python
+function takes the same arguments 0-based (9 and 89). Defaults
+already encode this in both packages.
+
+## Mondrian CQR: per-group corrections
+
+Aggregate coverage can hide a broken regime. Check coverage by
+group, here quintiles of the predicted median:
+
+```{r}
+group_test <- cut(median_pred[test_idx],
+                  breaks = quantile(median_pred[cal_idx],
+                                    probs = seq(0, 1, by = 0.2)),
+                  include.lowest = TRUE)
+tapply(seq_along(y_test), group_test, function(i)
+  coverage(raw_lo[i], raw_hi[i], y_test[i]))
+```
+
+The top quintile undercovers badly, which is exactly the pattern
+seen on power prices, where the spike regime needs its own
+correction. `kogumo_conformal_mondrian()` runs CQR separately per
+group, with group edges taken from calibration quantiles of the
+grouping variable:
+
+```{r}
+cal_g <- kogumo_conformal_mondrian(
+  q_cal, y_cal, q_test,
+  group_cal = median_pred[cal_idx],
+  group_test = median_pred[test_idx],
+  alpha = 0.2, n_groups = 5)
+round(cal_g$corrections, 2)
+c(mondrian_test_coverage = coverage(cal_g$lower, cal_g$upper, y_test),
+  mondrian_mean_width = mean(cal_g$upper - cal_g$lower))
+tapply(seq_along(y_test), group_test, function(i)
+  coverage(cal_g$lower[i], cal_g$upper[i], y_test[i]))
+```
+
+Per-group coverage evens out, at the price of wider intervals where
+the model was overconfident and narrower ones where it was not. Two
+cautions. First, each group needs enough calibration rows for its
+correction to be stable; with 300 calibration rows and 5 groups,
+each correction rests on about 60 scores, which is workable but not
+precise. Prefer fewer groups, or more calibration data, over fine
+groups on thin data. Second, the grouping variable must be known at
+predict time and defined from calibration data only, as here with
+the predicted median. Grouping by anything that uses the outcome
+leaks.
+
+## Putting it together
+
+A typical pipeline: honest OOF predictions per candidate (blocked
+folds if temporal), Caruana weights for the point prediction, the
+boosting gate before any residual second pass, and a held-out
+calibration split for CQR or Mondrian intervals on the quantile
+output. Keep the calibration split separate from the folds used for
+selection when you can; reusing the same rows for both makes
+coverage slightly optimistic. None of this needs the weights at
+calibration time, only the predictions, which is why the same code
+exists in both packages with the same argument names.
+</content>
+</atem:invoke>
+</atem:function_calls>

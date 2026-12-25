@@ -1,3 +1,35 @@
+# kogumo 0.2.0
+
+* Add `kogumo_finetune()`: adapt a published checkpoint to one
+  labeled dataset in native R torch. Resampled context/query
+  batches, pinball loss by default (`loss_type = "mse"` for a
+  point-mean loss), best-validation weights restored, per-epoch
+  validation RMSE in `$finetune_history`. Freeze modes
+  `freeze = "none"`, `"head"`, `"icl"`, and `"lora"` (rank-4 LoRA
+  on ICL MLP linears, merged back on return). Defaults mirror the
+  Python package: `epochs = 75`, `iters_per_epoch = 10`,
+  `lr = 1e-6`.
+* Add teacher distillation to `kogumo_finetune()`: pass a larger
+  tier fit as `teacher` to match its quantiles on the same
+  batches, with `distill_alpha` weighting the distillation term.
+  `x_unlabeled` adds semi-supervised rows the teacher labels from
+  the labeled context, for label-scarce regimes.
+* Add `kogumo_save_weights(object, path)`: write adapted weights
+  as safetensors, reloadable through the existing `weights_path`
+  argument of `kogumo_use()` / `kogumo_fit()`.
+* Python/R feature parity: the Python package gains the extension
+  functions R already had (`conformal_cqr()`,
+  `conformal_mondrian()`, `caruana()`, `boost_gate()`,
+  `boost_shrinkage()`, native numpy) and a `save_checkpoint()`
+  helper; R gains the fine-tuning and distillation Python already
+  had. Both packages now expose the same surface: use/fit,
+  quantile prediction, fine-tuning, distillation, conformal
+  calibration, Caruana selection, and gated boosting.
+* Add vignettes: `extensions` (honest out-of-fold generation,
+  boosting gate, Caruana weights, CQR and Mondrian coverage) and
+  `finetune-distill` (freeze modes, teacher choice, saving and
+  reloading adapted weights).
+
 # kogumo 0.1.2
 
 * Add `kogumo_use()` as an exact alias of `kogumo_fit()`. No
