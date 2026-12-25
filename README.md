@@ -44,18 +44,12 @@ multi-GB CUDA stack: `pip install torch --index-url
 https://download.pytorch.org/whl/cpu`, then the command above.
 
 ```python
-import torch, sdm
-from kogumo import NanoKumoTabular
+from kogumo import KogumoRegressor
 
-device = "cuda" if torch.cuda.is_available() else "cpu"
-model = NanoKumoTabular.from_pretrained(
-    "Nanite-Labs/nanites-kogumo-zepto-tabular", "model.pt", device=device)
-model.eval()
-
-with torch.inference_mode():
-    out = model(x_context=..., y_context=..., x_query=..., num_estimators=8)
-q = out.numerical.float().cpu().numpy()   # [n_query, 99] quantiles q001..q099
-point_prediction = q.mean(axis=-1)
+model = KogumoRegressor(tier="zepto", num_estimators=8)
+model.use(X_train, y_train)            # fit() is the same operation
+pred = model.predict(X_test)           # median of 99 quantiles
+q = model.predict_quantiles(X_test)    # [n_test, 99], levels 0.01..0.99
 ```
 
 Full guide, fine-tuning, and caveats: [python/README.md](python/README.md).

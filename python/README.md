@@ -55,6 +55,33 @@ to PyPI; it is not published yet.
 
 ## Quickstart
 
+Scikit-learn interface first. `use` and `fit` are the same operation:
+no parameters are trained, the labeled rows become in-context examples
+for the pretrained checkpoint. `use` is the honest name, `fit` is what
+clone, cross_val_score, and pipelines call.
+
+```python
+from kogumo import KogumoRegressor
+
+model = KogumoRegressor(tier="zepto", num_estimators=8)
+model.use(X_train, y_train)            # or model.fit(X_train, y_train)
+pred = model.predict(X_test)           # median of 99 quantiles
+q = model.predict_quantiles(X_test)    # [n_test, 99], levels 0.01..0.99
+```
+
+X may be a pandas DataFrame or a numpy array, numerical columns only,
+NaN in X allowed. Weights download from Hugging Face on first use and
+cache locally; pass `checkpoint="path/to/model.pt"` for a local file.
+Context is capped per tier (zepto 8192 rows, atto 16384, others 4096,
+most recent rows kept), override with `context_size=`. See
+`examples/quickstart.py` for a complete runnable version (diabetes
+dataset).
+
+### Low-level TableTensor interface
+
+The underlying sdm interface remains available for direct context and
+query control:
+
 ```python
 import torch, sdm
 from kogumo import NanoKumoTabular
@@ -73,8 +100,6 @@ with torch.inference_mode():
 q = out.numerical.float().cpu().numpy()   # [n_query, 99] quantiles q001..q099
 point_prediction = q.mean(axis=-1)         # or median: np.median(q, axis=-1)
 ```
-
-See `examples/quickstart.py` for a complete runnable version (diabetes dataset).
 
 ## Fine-tuning on your own data
 
