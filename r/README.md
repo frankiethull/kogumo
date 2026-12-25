@@ -23,6 +23,9 @@ Complete and parity-tested against the Python implementation:
   sorted trimmed estimator averaging.
 - Formula and data frame interfaces, predict types numeric, median,
   and quantile.
+- Fine-tuning in native R torch (`kogumo_finetune()`), including
+  freeze modes, LoRA, and teacher distillation, with adapted
+  weights saved as safetensors (`kogumo_save_weights()`).
 - Native extensions: Caruana ensemble selection, gated residual
   boosting, CQR and Mondrian conformal calibration.
 
@@ -76,6 +79,69 @@ sel <- kogumo_caruana(oof, y)
 gate <- kogumo_boost_gate(base_oof, resid_oof, y)
 cal <- kogumo_conformal_cqr(q_cal, y_cal, q_test, alpha = 0.2)
 ```
+
+## Fine-tuning and distillation
+
+`kogumo_finetune()` adapts a published checkpoint to one labeled
+dataset: resampled context/query batches, pinball loss through the
+model's own recipe, best-validation weights restored. Defaults
+mirror the Python package (`epochs = 75`, `iters_per_epoch = 10`,
+`lr = 1e-6`). It returns an updated `kogumo_fit` object, so
+`predict()` works as before, with per-epoch validation RMSE in
+`$finetune_history`.
+
+```r
+model <- kogumo_use(y ~ ., data = train, tier = "zepto",
+                    num_estimators = 8)
+
+# Freeze modes: "none" trains everything, "head" only the output
+# head (cheapest, safest on tiny data), "icl" the in-context
+# transformer stack plus head, "lora" rank-4 LoRA deltas on ICL
+# MLP linears, merged back on return (use a higher lr, ~1e-3).
+# Keep lr in [1e-6, 1e-5] for full fine-tuning of small tiers.
+tuned <- kogumo_finetune(model, freeze = "head", lr = 3e-6)
+tuned$finetune_history
+predict(tuned, new_data = test, type = "quantile")
+
+# Distillation: a larger tier as teacher. The student matches the
+# teacher's quantiles on the same batches; x_unlabeled adds rows
+# the teacher labels from the labeled context (label-scarce case).
+teacher <- kogumo_use(y ~ ., data = train, tier = "nano",
+                      num_estimators = 8)
+student <- kogumo_finetune(model, teacher = teacher,
+                           distill_alpha = 1,
+                           x_unlabeled = unlabeled_x)
+
+# Persist adapted weights as safetensors and reload them through
+# the usual weights_path argument.
+kogumo_save_weights(student, "kogumo-zepto-finetuned.safetensors")
+reloaded <- kogumo_use(y ~ ., data = train, tier = "zepto",
+                       weights_path = "kogumo-zepto-finetuned.safetensors")
+```
+
+Worked examples ship as vignettes:
+`vignette("finetune-distill", package = "kogumo")` for freeze modes,
+teacher choice, and reading the validation history, and
+`vignette("extensions", package = "kogumo")` for honest out-of-fold
+generation, the boosting gate, Caruana weights, and CQR/Mondrian
+coverage.
+
+## Python and R parity
+
+| feature | Python | R |
+|---|---|---|
+| use / fit (store context, no training) | `KogumoRegressor.use()` / `.fit()` | `kogumo_use()` / `kogumo_fit()` |
+| predict quantiles | `predict_quantiles()` | `predict(..., type = "quantile")` |
+| fine-tune | `finetune(model, X, y, freeze=...)` | `kogumo_finetune(object, ...)` |
+| distillation | `finetune(..., teacher=..., X_unlabeled=...)` | `kogumo_finetune(..., teacher=..., x_unlabeled=...)` |
+| conformal (CQR + Mondrian) | `conformal_cqr()`, `conformal_mondrian()` | `kogumo_conformal_cqr()`, `kogumo_conformal_mondrian()` |
+| Caruana ensemble selection | `caruana()` | `kogumo_caruana()` |
+| boosting gate + shrinkage | `boost_gate()`, `boost_shrinkage()` | `kogumo_boost_gate()`, `kogumo_boost_shrinkage()` |
+| save adapted weights | `save_checkpoint(model, path)` | `kogumo_save_weights(object, path)` |
+
+Quantile column arguments are 1-based here (`lower = 10, upper = 90`
+for p10/p90) and 0-based in Python (`lower=9, upper=89`); defaults
+already encode this in both packages.
 
 ## Design
 
