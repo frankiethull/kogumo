@@ -305,7 +305,7 @@ def _finite_float(value):
 # -- conformal ------------------------------------------------------------
 
 
-class ConformalRegressor(BaseEstimator, RegressorMixin):
+class ConformalRegressor(RegressorMixin, BaseEstimator):
     """Conformalized quantile intervals around a quantile regressor.
 
     Splits the fit rows into a context set and a calibration set,
@@ -582,7 +582,7 @@ class ConformalRegressor(BaseEstimator, RegressorMixin):
 # -- Caruana ensemble -----------------------------------------------------
 
 
-class CaruanaEnsemble(BaseEstimator, RegressorMixin):
+class CaruanaEnsemble(RegressorMixin, BaseEstimator):
     """Caruana greedy ensemble selection over candidate regressors.
 
     Computes honest out-of-fold predictions for every candidate,
@@ -800,7 +800,7 @@ class CaruanaEnsemble(BaseEstimator, RegressorMixin):
 # -- gated residual boosting ----------------------------------------------
 
 
-class ResidualBoostingRegressor(BaseEstimator, RegressorMixin):
+class ResidualBoostingRegressor(RegressorMixin, BaseEstimator):
     """Residual boosting behind an out-of-fold correlation gate.
 
     Computes out-of-fold predictions for the base estimator, then
