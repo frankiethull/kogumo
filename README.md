@@ -17,7 +17,8 @@ Both packages expose the same feature surface, including fine-tuning,
 distillation, the post-hoc extensions (conformal calibration, Caruana
 ensemble selection, gated residual boosting), and explainability tools
 built for context models (query vs context permutation importance,
-PDP/ALE, context influence, local occlusion, calibration reports).
+PDP/ALE, context influence, local occlusion, calibration reports, with plotnine plots in
+Python and ggplot2 plot methods in R, both optional).
 See the parity table below.
 
 Checkpoints live on Hugging Face:
@@ -171,6 +172,7 @@ ship as vignettes: `vignette("extensions", package = "kogumo")`,
 | local explanation (occlusion) | `explain_prediction()` | `kogumo_explain()` |
 | calibration report | `calibration_report()` | `kogumo_calibration()` |
 | explainability adapters | `shap_predict_fn()`, sklearn inspection | `kogumo_dalex()`, `kogumo_iml()` (Suggests) |
+| explainability plots | `plot_importance()`, `plot_pdp()`, `plot_ale()`, `plot_calibration()`, `plot_explanation()`, `plot_context_influence()` (plotnine, viz extra) | `plot()` methods on result classes (ggplot2, Suggests) |
 
 One indexing difference to know: quantile column arguments are
 0-based in Python (`lower=9, upper=89` for p10/p90) and 1-based in R
