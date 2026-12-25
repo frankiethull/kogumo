@@ -18,6 +18,7 @@ Imports:
     safetensors
 Suggests:
     DALEX,
+    ggplot2,
     iml,
     knitr,
     rmarkdown,
