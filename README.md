@@ -74,10 +74,12 @@ downloads libtorch via `torch::install_torch()`.
 ```r
 library(kogumo)
 
-fit <- kogumo_fit(y ~ ., data = train, tier = "zepto",
-                  num_estimators = 8)
-predict(fit, new_data = test, type = "numeric")
-q <- predict(fit, new_data = test, type = "quantile")  # q001..q099
+# No parameters are trained; use() hands the pretrained model
+# context rows. kogumo_fit() is the same operation.
+model <- kogumo_use(y ~ ., data = train, tier = "zepto",
+                    num_estimators = 8)
+predict(model, new_data = test, type = "numeric")
+q <- predict(model, new_data = test, type = "quantile")  # q001..q099
 ```
 
 Full guide and status: [r/README.md](r/README.md).

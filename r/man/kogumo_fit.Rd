@@ -4,9 +4,12 @@
 \alias{kogumo_fit}
 \alias{kogumo_fit.default}
 \alias{kogumo_fit.formula}
+\alias{kogumo_use}
 \title{Fit a kogumo model on context data}
 \usage{
 kogumo_fit(x, ...)
+
+kogumo_use(x, ...)
 
 \method{kogumo_fit}{default}(
   x,
@@ -53,5 +56,10 @@ downloads and caches from Hugging Face.}
 Object of class \code{kogumo_fit}.
 }
 \description{
-Fit a kogumo model on context data
+No parameters are trained. The checkpoint is pretrained; fitting
+stores context rows and the inference recipe for in-context
+learning at predict time. \code{kogumo_use()} is an exact alias of
+\code{kogumo_fit()} with the more honest verb for a pretrained model,
+matching \code{KogumoRegressor.use()} in the Python package. \code{fit}
+remains for convention.
 }
