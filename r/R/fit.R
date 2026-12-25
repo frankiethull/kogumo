@@ -50,7 +50,8 @@ kogumo_fit.default <- function(x, y, tier = "zepto",
     list(tier = tier, model = model, recipe = recipe,
          x_context = x, y_context = y,
          feature_names = colnames(x),
-         num_estimators = num_estimators),
+         num_estimators = num_estimators,
+         weights_path = weights_path),
     class = "kogumo_fit"
   )
 }

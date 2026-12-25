@@ -1,3 +1,24 @@
+# kogumo 0.3.0
+
+* Add readable extension interfaces in both languages. R gains
+  pipe-friendly S3 wrappers over the functional cores:
+  `kogumo_oof()` (honest out-of-fold predictions as a tidy frame,
+  blocked folds for temporal data), `kogumo_conformal()` with
+  interval prediction and a plain-sentence print method,
+  `kogumo_ensemble()` (Caruana weights as a frame, weighted
+  prediction), `kogumo_boost()` (gated residual boosting that
+  explains refusals), and `kogumo_weights()`. No tidymodels or
+  tibble hard dependency; tibble output when tibble is installed,
+  data frame otherwise.
+* Python gains the matching scikit-learn wrappers:
+  `ConformalRegressor`, `CaruanaEnsemble`, and
+  `ResidualBoostingRegressor`, all clone and pipeline safe with
+  `use()` aliases. The functional cores
+  (`conformal_cqr()`, `caruana()`, `boost_gate()`, and the
+  `kogumo_` prefixed R equivalents) remain as the low-level layer.
+* Examples and the extensions vignette now lead with the readable
+  interfaces, functional cores shown after.
+
 # kogumo 0.2.0
 
 * Add `kogumo_finetune()`: adapt a published checkpoint to one

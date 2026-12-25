@@ -57,7 +57,21 @@ pred = model.predict(X_test)           # median of 99 quantiles
 q = model.predict_quantiles(X_test)    # [n_test, 99], levels 0.01..0.99
 ```
 
-Fine-tuning, distillation, and the extension functions
+Extensions have readable scikit-learn wrappers, clone and pipeline
+safe, with `use()` aliases:
+
+```python
+from kogumo import ConformalRegressor, CaruanaEnsemble, ResidualBoostingRegressor
+
+cal = ConformalRegressor(alpha=0.2, method="mondrian").use(X_train, y_train)
+lo, hi = cal.predict_interval(X_test)
+
+ens = CaruanaEnsemble([KogumoRegressor(tier=t) for t in ("micro", "atto", "zepto")], cv=5)
+ens.fit(X_train, y_train)
+ens.weights_
+```
+
+Fine-tuning, distillation, and the low-level extension functions
 (`conformal_cqr`, `caruana`, `boost_gate`, and friends) are covered in
 [python/README.md](python/README.md), with runnable examples in
 `python/examples/` (including a fine-tune and distillation notebook).
@@ -93,6 +107,19 @@ predict(model, new_data = test, type = "numeric")
 q <- predict(model, new_data = test, type = "quantile")  # q001..q099
 ```
 
+Extensions have pipe-friendly wrappers over the same cores, no
+tidymodels dependency:
+
+```r
+cal <- model |> kogumo_conformal(calibration = cal_data, alpha = 0.2,
+                                 method = "mondrian")
+predict(cal, new_data = test, type = "interval")
+
+ens <- list(micro = fit_micro, atto = fit_atto, zepto = fit_zepto) |>
+  kogumo_ensemble()
+kogumo_weights(ens)
+```
+
 Full guide and status: [r/README.md](r/README.md). Worked examples
 ship as vignettes: `vignette("extensions", package = "kogumo")` and
 `vignette("finetune-distill", package = "kogumo")`.
@@ -105,9 +132,13 @@ ship as vignettes: `vignette("extensions", package = "kogumo")` and
 | predict quantiles | `KogumoRegressor.predict_quantiles()` | `predict(..., type = "quantile")` |
 | fine-tune | `finetune(model, X, y, freeze=...)` | `kogumo_finetune(object, ...)` |
 | distillation | `finetune(..., teacher=..., X_unlabeled=...)` | `kogumo_finetune(..., teacher=..., x_unlabeled=...)` |
-| conformal (CQR + Mondrian) | `conformal_cqr()`, `conformal_mondrian()` | `kogumo_conformal_cqr()`, `kogumo_conformal_mondrian()` |
-| Caruana ensemble selection | `caruana()` | `kogumo_caruana()` |
-| boosting gate + shrinkage | `boost_gate()`, `boost_shrinkage()` | `kogumo_boost_gate()`, `kogumo_boost_shrinkage()` |
+| conformal, readable | `ConformalRegressor` | `kogumo_conformal()` |
+| ensemble, readable | `CaruanaEnsemble` | `kogumo_ensemble()` |
+| boosting, readable | `ResidualBoostingRegressor` | `kogumo_boost()` |
+| out-of-fold predictions | `cv=` on the wrappers | `kogumo_oof()` |
+| conformal core (CQR + Mondrian) | `conformal_cqr()`, `conformal_mondrian()` | `kogumo_conformal_cqr()`, `kogumo_conformal_mondrian()` |
+| Caruana core | `caruana()` | `kogumo_caruana()` |
+| boosting core (gate + shrinkage) | `boost_gate()`, `boost_shrinkage()` | `kogumo_boost_gate()`, `kogumo_boost_shrinkage()` |
 | save adapted weights | `save_checkpoint(model, path)` | `kogumo_save_weights(object, path)` |
 
 One indexing difference to know: quantile column arguments are
