@@ -324,10 +324,10 @@ print.kogumo_importance <- function(x, ...) {
 #' @param grid_size Number of grid points for `kogumo_pdp()`.
 #' @param n_bins Number of quantile bins for `kogumo_ale()`. Tied
 #'   values can reduce the number of bins actually used.
-#' @return `kogumo_pdp()`: a frame with `grid`, `pred_median` (mean
+#' @return `kogumo_pdp()`: a `kogumo_pdp` frame with `grid`, `pred_median` (mean
 #'   predicted median at that grid value), `pred_mean` (mean over
 #'   rows of the quantile mean), and `interval_width` (mean
-#'   q090 minus q010 width). `kogumo_ale()`: a frame with
+#'   q090 minus q010 width). `kogumo_ale()`: a `kogumo_ale` frame with
 #'   `bin_center`, `effect` (centered accumulated effect on the
 #'   predicted median), and `n` rows per bin. Tibbles when tibble
 #'   is available, data frames otherwise.
@@ -360,7 +360,10 @@ kogumo_pdp <- function(object, data, feature, grid_size = 20) {
                pred_mean = mean(rowMeans(q_i)),
                interval_width = mean(q_i[, 90L] - q_i[, 10L]))
   }))
-  .as_tidy_frame(frame)
+  out <- .as_tidy_frame(frame)
+  class(out) <- c("kogumo_pdp", class(out))
+  attr(out, "feature") <- .kogumo_explain_names(object, x)[j]
+  out
 }
 
 #' @rdname kogumo_pdp
@@ -407,11 +410,14 @@ kogumo_ale <- function(object, data, feature, n_bins = 10) {
   if (sum(counts) > 0L) {
     effect <- effect - sum(effect * counts) / sum(counts)
   }
-  .as_tidy_frame(data.frame(
+  out <- .as_tidy_frame(data.frame(
     bin_center = (edges[-length(edges)] + edges[-1L]) / 2,
     effect = effect,
     n = counts
   ))
+  class(out) <- c("kogumo_ale", class(out))
+  attr(out, "feature") <- .kogumo_explain_names(object, x)[j]
+  out
 }
 
 #' Context influence and nearest context rows
