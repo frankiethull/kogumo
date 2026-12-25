@@ -2,6 +2,12 @@
 
 S3method(kogumo_fit,default)
 S3method(kogumo_fit,formula)
+S3method(plot,kogumo_ale)
+S3method(plot,kogumo_calibration)
+S3method(plot,kogumo_context_influence)
+S3method(plot,kogumo_explanation)
+S3method(plot,kogumo_importance)
+S3method(plot,kogumo_pdp)
 S3method(predict,kogumo_boost)
 S3method(predict,kogumo_conformal)
 S3method(predict,kogumo_ensemble)
