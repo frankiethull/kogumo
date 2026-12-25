@@ -134,14 +134,76 @@ freeze modes, a nano teacher, and before/after RMSE and coverage, in
 
 ## Extensions: conformal, ensemble selection, gated boosting
 
-Post-hoc tools that operate on out-of-fold (OOF) predictions and
-quantile matrices, native numpy, no extra dependency. They mirror the
-R package functions of the same names. The one rule that makes all of
-them honest: inputs must be out-of-fold. In-context or in-sample
-predictions leak, and selection or calibration on leaked inputs will
-mislead. For temporal data use blocked folds, not shuffled or
-stratified folds; stratified folds leak regime neighbors on time
-series.
+Readable scikit-learn wrappers first. Each one does the honest
+bookkeeping itself (a held-out calibration split, or out-of-fold
+predictions) and composes with clone, cross_val_score, and
+pipelines. `use` and `fit` are the same operation on all three.
+
+```python
+from sklearn.linear_model import Ridge
+from kogumo import (CaruanaEnsemble, ConformalRegressor,
+                    KogumoRegressor, ResidualBoostingRegressor)
+
+# Conformalized quantile intervals. 25% of the rows are held out
+# for calibration; the base model only sees the rest as context.
+# method="mondrian" gives each predicted-median quintile its own
+# correction, for regime-conditional coverage.
+conformal = ConformalRegressor(
+    estimator=KogumoRegressor(tier="zepto"), alpha=0.2,
+    calibration_size=0.25, random_state=0)
+conformal.use(X_train, y_train)
+pred = conformal.predict(X_test)               # median
+lower, upper = conformal.predict_interval(X_test)   # 80% interval
+q = conformal.predict_quantiles(X_test)  # interval columns calibrated
+print(conformal.correction_, conformal.raw_cal_coverage_)
+
+# Caruana greedy ensemble selection with replacement, on honest
+# out-of-fold predictions. Candidates are any sklearn regressors:
+# kogumo tiers or context variants, pipelines, trees.
+ensemble = CaruanaEnsemble([
+    ("kogumo", KogumoRegressor(tier="zepto")),
+    ("kogumo_ctx64", KogumoRegressor(tier="zepto", context_size=64)),
+    ("ridge", Ridge()),
+], cv=5)
+ensemble.use(X_train, y_train)
+print(ensemble.weights_, ensemble.picks_, ensemble.oof_rmse_)
+pred = ensemble.predict(X_test)
+
+# Gated residual boosting. The default residual estimator is a
+# clone of the base (kogumo boosting kogumo); the out-of-fold
+# residual correlation decides whether boosting happens at all.
+boosted = ResidualBoostingRegressor(cv=5)
+boosted.use(X_train, y_train)
+print(boosted.gate_.boost, boosted.resid_corr_, boosted.shrinkage_)
+pred = boosted.predict(X_test)   # base alone when the gate refuses
+```
+
+The one rule that makes all of them honest: calibration and
+selection inputs must be held out. The wrappers guarantee that by
+construction. For temporal data pass a blocked cv splitter (for
+example `TimeSeriesSplit`) to `CaruanaEnsemble` and
+`ResidualBoostingRegressor`; shuffled or stratified folds leak
+regime neighbors on time series. `ConformalRegressor` splits at
+random, so on non-stationary temporal data prefer the low-level
+core on blocked out-of-fold quantiles. Conformal calibration fixes
+aggregate coverage; it does not guarantee coverage in the tails or
+in any particular regime, which is what `method="mondrian"` is for.
+
+Boosting a tiny TFM with itself works on iid tables (measured OOF
+residual correlation +0.10 to +0.34) and fails on temporal regime
+data (correlation -0.34 on SP15 power prices). That is what the gate
+is for: positive residual correlation means boost, negative means
+refuse, and shrinkage picks how much. See `examples/extensions.py`
+for a runnable version of everything above.
+
+### Low-level functional core
+
+The wrappers are built on native-numpy functions that operate on
+out-of-fold predictions and quantile matrices you compute yourself.
+They mirror the R package functions of the same names. Use them
+when you already have honest OOF inputs, for example from blocked
+folds on temporal data. In-context or in-sample inputs leak, and
+selection or calibration on leaked inputs will mislead.
 
 ```python
 from kogumo import (boost_gate, boost_shrinkage, caruana,
@@ -178,13 +240,6 @@ cal_g = conformal_mondrian(q_cal, y_cal, q_test,
 lo, hi = cal_g.lower, cal_g.upper          # also .corrections, .edges
 ```
 
-Boosting a tiny TFM with itself works on iid tables (measured OOF
-residual correlation +0.10 to +0.34) and fails on temporal regime
-data (correlation -0.34 on SP15 power prices). That is what the gate
-is for: positive residual correlation means boost, negative means
-refuse, and `boost_shrinkage` picks how much. See
-`examples/extensions.py` for a runnable version.
-
 ## Python and R parity
 
 | feature | Python | R |
@@ -193,9 +248,12 @@ refuse, and `boost_shrinkage` picks how much. See
 | predict quantiles | `KogumoRegressor.predict_quantiles()` | `predict(..., type = "quantile")` |
 | fine-tune | `finetune(model, X, y, freeze=...)` | `kogumo_finetune(object, ...)` |
 | distillation | `finetune(..., teacher=..., X_unlabeled=...)` | `kogumo_finetune(..., teacher=..., x_unlabeled=...)` |
-| conformal (CQR + Mondrian) | `conformal_cqr()`, `conformal_mondrian()` | `kogumo_conformal_cqr()`, `kogumo_conformal_mondrian()` |
-| Caruana ensemble selection | `caruana()` | `kogumo_caruana()` |
-| boosting gate + shrinkage | `boost_gate()`, `boost_shrinkage()` | `kogumo_boost_gate()`, `kogumo_boost_shrinkage()` |
+| conformal intervals (readable) | `ConformalRegressor` (`.use()` / `.fit()`, `.predict_interval()`) | `kogumo_conformal()` (`predict(..., type = "interval")`) |
+| ensemble selection (readable) | `CaruanaEnsemble` (`.use()` / `.fit()`, `.weights_`) | `kogumo_ensemble()` (`kogumo_weights()`) |
+| gated residual boosting (readable) | `ResidualBoostingRegressor` (`.use()` / `.fit()`, `.gate_`) | `kogumo_boost()` |
+| conformal core (CQR + Mondrian) | `conformal_cqr()`, `conformal_mondrian()` | `kogumo_conformal_cqr()`, `kogumo_conformal_mondrian()` |
+| Caruana core | `caruana()` | `kogumo_caruana()` |
+| boosting gate + shrinkage core | `boost_gate()`, `boost_shrinkage()` | `kogumo_boost_gate()`, `kogumo_boost_shrinkage()` |
 | save adapted weights | `save_checkpoint(model, path)` | `kogumo_save_weights(object, path)` |
 
 Quantile column arguments are 0-based here (`lower=9, upper=89` for
