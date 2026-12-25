@@ -364,8 +364,13 @@
   inverse <- lapply(seq_len(n_estimators), function(e) {
     est <- recipe$estimators[[e]]
     sorted <- t(apply(predictions[[e]], 1L, sort))
-    sorted * est$target_sign * recipe$target_scale +
+    inverse <- sorted * est$target_sign * recipe$target_scale +
       recipe$target_mean
+    # A flipped target sign (-1) reverses quantile order under the
+    # inverse transform, so sort again in original units. The scale
+    # is positive, so this restores ascending quantiles per estimator
+    # before combining across estimators.
+    t(apply(inverse, 1L, sort))
   })
   if (n_estimators == 1L) return(inverse[[1L]])
   stacked <- array(unlist(inverse),
