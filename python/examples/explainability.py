@@ -106,3 +106,29 @@ report = calibration_report(y_query, model.predict_quantiles(X_query),
                             n_groups=5)
 print("\ncalibration on the query rows:")
 print(report)
+
+
+# -- plots (optional plotnine) ----------------------------------------------
+# Result frames are the source of truth; these are views of them.
+# Without plotnine installed this section skips with a note.
+try:
+    from kogumo import (plot_ale, plot_calibration,
+                        plot_context_influence, plot_explanation,
+                        plot_importance, plot_pdp)
+except ImportError:
+    plot_importance = None
+if plot_importance is None:
+    print("\nplotnine not installed; skipping plots "
+          "(pip install plotnine)")
+else:
+    for name, plot in [
+        ("importance", plot_importance(importance)),
+        ("pdp", plot_pdp(pdp, feature="driver")),
+        ("ale", plot_ale(ale_driver, feature="driver")),
+        ("explanation", plot_explanation(local)),
+        ("context_influence", plot_context_influence(influence)),
+        ("calibration", plot_calibration(report)),
+    ]:
+        path = f"explainability_{name}.png"
+        plot.save(path, dpi=130, verbose=False)
+        print(f"saved {path}")
