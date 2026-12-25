@@ -5,6 +5,13 @@
 
 #' Fit a kogumo model on context data
 #'
+#' No parameters are trained. The checkpoint is pretrained; fitting
+#' stores context rows and the inference recipe for in-context
+#' learning at predict time. `kogumo_use()` is an exact alias of
+#' `kogumo_fit()` with the more honest verb for a pretrained model,
+#' matching `KogumoRegressor.use()` in the Python package. `fit`
+#' remains for convention.
+#'
 #' @param x Data frame or matrix of numeric features, or a formula.
 #' @param y Numeric response vector (not needed with formula).
 #' @param data Data frame for the formula interface.
@@ -19,6 +26,10 @@
 #' @return Object of class `kogumo_fit`.
 #' @export
 kogumo_fit <- function(x, ...) UseMethod("kogumo_fit")
+
+#' @rdname kogumo_fit
+#' @export
+kogumo_use <- kogumo_fit
 
 #' @rdname kogumo_fit
 #' @export
