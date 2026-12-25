@@ -2,6 +2,10 @@
 """Kogumo: tiny regression-first tabular foundation models (99 quantiles)."""
 from kogumo.config import (DEFAULT_CONFIG, HF_REPOS, MODEL_KWARGS_NANO,
                            NUM_QUANTILES, TIERS, count_params)
+from kogumo.explain import (CalibrationReport, ale, calibration_report,
+                            context_influence, explain_prediction,
+                            nearest_context, partial_dependence,
+                            permutation_importance, shap_predict_fn)
 from kogumo.extensions import (BoostGateResult, BoostShrinkageResult,
                                CaruanaResult, ConformalCQRResult,
                                ConformalMondrianResult, boost_gate,
@@ -23,4 +27,7 @@ __all__ = ["DEFAULT_CONFIG", "HF_REPOS", "MODEL_KWARGS_NANO", "NUM_QUANTILES", "
            "conformal_cqr", "conformal_mondrian", "caruana",
            "boost_gate", "boost_shrinkage",
            "ConformalCQRResult", "ConformalMondrianResult", "CaruanaResult",
-           "BoostGateResult", "BoostShrinkageResult"]
+           "BoostGateResult", "BoostShrinkageResult",
+           "permutation_importance", "partial_dependence", "ale",
+           "context_influence", "nearest_context", "explain_prediction",
+           "calibration_report", "CalibrationReport", "shap_predict_fn"]
