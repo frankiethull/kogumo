@@ -1,3 +1,33 @@
+# kogumo 0.6.0
+
+* Add stage-3 diet training for a family of related tables that
+  share a schema: `kogumo_diet(object, tables, target = ...,
+  validation_tables = ..., static_cols = ...)` returns the updated
+  `kogumo_fit` object with a `diet_history` list. Recommended
+  defaults mirror Python exactly: full fine-tuning at `lr = 1e-4`
+  for `steps = 450`, `context_size = 1024`, `query_size = 256`, and
+  mixed donor context (`donor_frac = 0.5`), so static per-table
+  spec columns vary inside the context and can be learned. Whole
+  tables are held out for validation (`validation_tables`, else
+  `val_table_frac = 0.2` split by table) and checkpoint selection
+  uses normalized pinball on those tables. `n_seeds > 1` trains
+  several seeds and weight-averages them (model soup);
+  `temporal = TRUE` samples contiguous context blocks followed by
+  the query block for time-ordered tables. Python gains the
+  matching `diet_train()` and `KogumoRegressor.diet()`.
+* Change single-table fine-tuning defaults in both languages:
+  `lr` 1e-6 to 1e-5 (1e-6 was far too gentle to move the
+  checkpoint), and checkpoint selection now defaults to
+  `val_metric = "pinball"`, with `"rmse"` still available. Both
+  validation metrics are recorded in `$finetune_history` either way.
+* Fix LoRA wrappers in both languages so code that reads a wrapped
+  layer's weight or bias directly sees the merged weight (base plus
+  LoRA delta) and the base bias, instead of the frozen base weight.
+* Document the diet recipe, evidence, and limits in the READMEs and
+  the bundled `kogumo-regression` skill, with a new vignette,
+  `vignette("diet", package = "kogumo")`, and a matching runnable
+  Python smoke example at `python/examples/diet.py`.
+
 # kogumo 0.5.0
 
 * Ship a usage-facing agent skill inside the installed package:

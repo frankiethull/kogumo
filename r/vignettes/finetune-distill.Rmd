@@ -80,12 +80,13 @@ on the context rows already stored in it. Pass `x` and `y` to
 fine-tune on a different (usually larger) labeled pool than the
 inference context. Training resamples context/query batches from
 the pool, optimizes pinball loss through the model's own inference
-recipe, and restores the weights with the best validation RMSE, so
+recipe, and restores the weights with the best validation pinball (`val_metric`,
+RMSE available), so
 early stopping is built in. It returns an updated `kogumo_fit`
 object; `predict()` works exactly as before.
 
 ```{r, eval = FALSE}
-tuned <- kogumo_finetune(model, freeze = "head", lr = 3e-6,
+tuned <- kogumo_finetune(model, freeze = "head", lr = 1e-5,
                          epochs = 40, iters_per_epoch = 10)
 tuned$finetune_history
 q1 <- predict(tuned, new_data = test, type = "quantile")
@@ -100,10 +101,12 @@ finetuned_rmse finetuned_coverage
          55.86              0.76
 ```
 
-Defaults mirror the Python package and upstream TabArena
-fine-tuning: `epochs = 75`, `iters_per_epoch = 10` (750 optimizer
-steps), `lr = 1e-6`. Start smaller than the defaults on a first run
-and watch the validation history before committing to a long one.
+Defaults mirror the Python package: `epochs = 75`,
+`iters_per_epoch = 10` (750 optimizer steps), `lr = 1e-5`, raised
+from `1e-6` after experiments showed `1e-6` barely moves the
+checkpoint. Strong-dose single-table tuning is untested; compare
+against the frozen checkpoint on held-out data. For many related
+tables, use `kogumo_diet()` (vignette "diet").
 
 ## Freeze modes and learning rate
 
@@ -116,15 +119,15 @@ and watch the validation history before committing to a long one.
 | `"icl"` | in-context transformer stack plus head | medium pools, when head-only underfits |
 | `"lora"` | rank-4 LoRA deltas on ICL MLP linears plus head, merged back on return | medium pools, gentler drift from the pretrained weights |
 
-Learning rate guidance, from the Python package's measurements:
-full fine-tuning of a pretrained model wants `lr` in
-`[1e-6, 1e-5]`, starting at the low end. LoRA is the exception; its
+Learning rate guidance: single-table full fine-tuning starts at
+the `1e-5` default. The validated strong dose (`1e-4`, 450 steps)
+is for many-table diet training, not one dataset. LoRA is the exception; its
 deltas start at zero and tolerate a much higher rate, around
 `1e-3`. A learning rate that is too high does not fail loudly. It
-quietly destroys the pretrained structure, validation RMSE gets
+quietly destroys the pretrained structure, validation pinball gets
 worse than zero-shot, and the best-validation restore hands you back
 something close to the starting weights. If the history shows
-validation RMSE rising from epoch one, cut the rate by ten and
+validation pinball rising from epoch one, cut the rate by ten and
 freeze more, in that order.
 
 `loss_type = "pinball"` (the default) trains the full quantile
@@ -180,7 +183,7 @@ teacher <- kogumo_use(y ~ ., data = train, tier = "nano",
                       num_estimators = 8)
 student <- kogumo_finetune(model, teacher = teacher,
                            distill_alpha = 1, freeze = "none",
-                           lr = 3e-6)
+                           lr = 1e-5)
 ```
 
 Teacher choice is the whole game. Distillation can only transfer
@@ -202,7 +205,7 @@ for rows you never paid to label:
 student <- kogumo_finetune(model, teacher = teacher,
                            distill_alpha = 3,
                            x_unlabeled = unlabeled_x,
-                           freeze = "icl", lr = 3e-6)
+                           freeze = "icl", lr = 1e-5)
 ```
 
 The unlabeled rows must come from the same distribution you will

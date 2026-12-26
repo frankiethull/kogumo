@@ -11,6 +11,7 @@ from kogumo.extensions import (BoostGateResult, BoostShrinkageResult,
                                ConformalMondrianResult, boost_gate,
                                boost_shrinkage, caruana, conformal_cqr,
                                conformal_mondrian)
+from kogumo.diet import DIET_DEFAULTS, diet_train
 from kogumo.finetune import finetune
 from kogumo.plots import (plot_ale, plot_calibration,
                           plot_context_influence, plot_explanation,
@@ -24,6 +25,7 @@ from kogumo.skills import install_skills, skills_path
 
 __all__ = ["DEFAULT_CONFIG", "HF_REPOS", "MODEL_KWARGS_NANO", "NUM_QUANTILES", "TIERS",
            "count_params", "NanoKumoTabular", "build_regressor", "pinball_loss", "finetune",
+           "diet_train", "DIET_DEFAULTS",
            "save_checkpoint",
            "KogumoRegressor",
            "ConformalRegressor", "CaruanaEnsemble",

@@ -54,13 +54,63 @@ they do to a conclusion.
 - **Fine-tuning a single dataset and declaring a win.** Gains are
   small and seed-noisy; best-validation restore often returns near
   the starting checkpoint. Multi-seed, held-out, against the frozen
-  checkpoint, or it did not happen.
+  checkpoint, or it did not happen. Defaults are `lr=1e-5` and
+  pinball selection in both languages; selecting by RMSE alone
+  can improve point error while quantile quality worsens.
 - **Ensemble of near-identical members.** Caruana selection needs
   diversity: different tiers, context sizes, or model families.
   Five seeds of one tier is one model with extra steps.
 - **Mondrian conformal on thin calibration data.** Per-group
   corrections need enough calibration rows per group. When in
   doubt, CQR.
+
+## Stage-3 diet training
+
+- **Row-level validation for a table family.** Splitting rows
+  instead of whole tables leaks table identity; validation
+  pinball flatters the diet and selection keeps weights that
+  do not generalize to new tables. Hold out whole tables,
+  ideally a deployment-like group, and keep final test tables
+  untouched by training and dose selection.
+- **Gentle dose, declared dead.** Rates near 1e-6 to 2e-6
+  under-dose a diet by roughly 50x; a null result there says
+  nothing about the recommended `lr=1e-4`, 450 steps. The
+  opposite error, `lr=1e-3`, breaks the checkpoint. Validate
+  dose around 1e-4 on held-out tables.
+- **Diet dose on a single table.** `lr=1e-4` is validated for
+  many-table diet training, not single-table fine-tuning,
+  whose default is `lr=1e-5` with pinball selection. Importing
+  the strong dose into one table is how pretrained structure
+  gets destroyed quietly.
+- **Static specs without donor context.** A spec column is
+  constant inside one table and carries no signal there.
+  Without mixed donor context (`donor_frac=0.5` default) the
+  model cannot learn to use specs; the API refuses
+  `donor_frac=0` with `static_cols` declared. Serving donor
+  context to a frozen checkpoint is not a substitute: mixing
+  without training gave no gain.
+- **LoRA or partial tuning as the safe diet.** In package
+  experiments both underperformed full fine-tuning at the
+  recommended dose. Safer-feeling is not better here; use the
+  validation gate for safety instead.
+- **Per-table pinball up, decision metric flat.** Aggregate
+  totals over a whole held-out group did not improve in the
+  bike-share test even as per-table pinball did. Evaluate the
+  aggregate your decision uses, on held-out tables, before
+  shipping a diet.
+- **No kill criteria.** Decide in advance: diet must beat the
+  base checkpoint on untouched tables by more than seed
+  spread, `best_step` must not be 0, coverage must not worsen,
+  and a generic task must not regress if forgetting matters.
+  Otherwise keep the base checkpoint and report the refusal.
+- **Unfair base comparison.** Diet vs base with different
+  context sizes, estimator counts, or context tables measures
+  the harness, not the diet. Same context, same estimators,
+  same held-out tables.
+- **Overwriting the base checkpoint.** Save adapted weights to
+  a new path and record base tier, table family, dose, and
+  validation history. You need the base for comparison, for
+  rollback, and for the next diet.
 
 ## Cross-language
 

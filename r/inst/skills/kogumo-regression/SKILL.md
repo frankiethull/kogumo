@@ -1,6 +1,6 @@
 ---
 name: kogumo-regression
-description: Use kogumo, tiny pretrained tabular foundation models, to solve tabular regression problems in Python or R, especially when prediction intervals or quantile forecasts matter, data is small to medium, or a strong no-training baseline is needed. Covers tier choice, context semantics, honest evaluation, conformal intervals, ensembling, gated boosting, fine-tuning limits, and explainability. Regression only, not classification.
+description: Use kogumo, tiny pretrained tabular foundation models, to solve tabular regression problems in Python or R, especially when prediction intervals or quantile forecasts matter, data is small to medium, or a strong no-training baseline is needed. Covers tier choice, context semantics, honest evaluation, conformal intervals, ensembling, gated boosting, fine-tuning limits, stage-3 diet training on a family of related tables, and explainability. Regression only, not classification.
 ---
 
 # Solving regression problems with kogumo
@@ -240,9 +240,143 @@ evidence that it helped on your split.
    is the method working as designed, not a bug to tune around.
    If you fine-tune: multiple seeds, held-out comparison against
    the frozen checkpoint, and check you did not destroy interval
-   calibration. Python `finetune(model, X, y, freeze=..., teacher=...,
+   calibration. Defaults in both languages are `lr=1e-5` and
+   pinball checkpoint selection (`val_metric="pinball"`, RMSE
+   still available); 1e-6 was far too gentle to move the
+   checkpoint. Python `finetune(model, X, y, freeze=..., teacher=...,
    X_unlabeled=...)`, R `kogumo_finetune(object, ...)`, save adapted
    weights with `save_checkpoint()` / `kogumo_save_weights()`.
+5. **Stage-3 diet, only for a family of tables.** Many related
+   tables sharing a schema, and deployment on new tables from
+   that family. See the next section; it is not a stronger
+   version of single-table fine-tuning.
+
+## Stage-3 diet training: many related tables
+
+When to use it: you have tens of tables at minimum (hundreds is
+better) that share a schema, for example stations in a
+bike-share system, survey areas in a census release, or stores
+in a retail chain, and you will predict on new tables from the
+same family. A diet continues training the checkpoint on that
+family so it specializes, while staying an in-context model:
+new tables still supply context rows at prediction time. When
+not to use it: one table (fine-tune instead), a handful of
+tables (stay zero-shot, spend context), tables with different
+schemas or unrelated target relationships, or no way to hold
+out whole tables for validation. Without held-out tables there
+is no honest gate and the diet is a guess.
+
+Recipe, defaults identical in both languages and experimentally
+recommended: full fine-tuning, `lr=1e-4`, `steps=450`,
+`context_size=1024`, `query_size=256`, `donor_frac=0.5`,
+`val_table_frac=0.2`, `eval_every=50`, `seed=0`, `n_seeds=1`,
+`temporal=False` (R `temporal = FALSE`). Dose is the whole
+game: gentle rates near 1e-6 to 2e-6 under-dose by roughly
+50x and barely move the checkpoint, 1e-3 breaks it, and LoRA or
+partial fine-tuning underperformed full fine-tuning in package
+experiments. Validate `lr` around 1e-4 on held-out tables for a
+new family. Do not carry the diet dose into single-table
+fine-tuning; that default stays `lr=1e-5`.
+
+Mixed donor context is required for static specs. A per-table
+spec column (capacity, coordinates, region code) is constant
+inside one table, and constant columns carry no signal. Each
+episode fills half the context with donor blocks from other
+tables, so specs vary inside the context while query rows stay
+on the target table. Declare spec columns with `static_cols`;
+`donor_frac=0` with static columns is refused. Mixing donor
+context into a frozen checkpoint gave no gain in experiments:
+the gain comes from training with mixed context, not from
+serving mixed context. For time-ordered tables set
+`temporal=True` / `temporal = TRUE` so episodes take a
+contiguous context block followed by the query block. With
+compute budget, `n_seeds=3` trains three seeds and
+weight-averages them (model soup), which beat every single
+seed in the census test.
+
+Python:
+
+```python
+from kogumo import KogumoRegressor
+
+model = KogumoRegressor(tier="zepto", num_estimators=8)
+# tables / validation_tables: lists of DataFrames sharing a
+# schema, each containing "target", or (X, y) tuples.
+model.diet(tables, target="target",
+           validation_tables=validation_tables,
+           static_cols=["capacity", "latitude", "longitude"])
+hist = model.diet_history_
+print(hist["initial_val_pinball"], hist["best_val_pinball"],
+      hist["best_step"], hist["soup_val_pinball"])
+model.use(X_new_table, y_new_table)
+pred = model.predict(X_query)
+```
+
+Low level: `diet_train(model, tables, target=...,
+validation_tables=..., static_cols=...)` on a
+`NanoKumoTabular` checkpoint returns `(model, history)`;
+persist with `save_checkpoint(model, path)`.
+
+R:
+
+```r
+library(kogumo)
+
+base <- kogumo_use(target ~ ., data = tables[[1]], tier = "zepto",
+                   num_estimators = 8)
+adapted <- kogumo_diet(base, tables = tables, target = "target",
+                       validation_tables = validation_tables,
+                       static_cols = c("capacity", "latitude",
+                                       "longitude"))
+adapted$diet_history$initial_val_pinball
+adapted$diet_history$best_val_pinball
+adapted$diet_history$best_step
+kogumo_save_weights(adapted, "kogumo-zepto-diet.safetensors")
+new_fit <- kogumo_use(target ~ ., data = new_table, tier = "zepto",
+                      num_estimators = 8,
+                      weights_path = "kogumo-zepto-diet.safetensors")
+predict(new_fit, new_data = query, type = "quantile")
+```
+
+Held-table evaluation. Split by table, never by row: row splits
+leak table identity. Prefer explicit `validation_tables` that
+look like deployment (a whole city, a whole region held out);
+otherwise 20% of tables are split off by table. Checkpoint
+selection is normalized pinball on validation tables at step 0,
+every 50 steps, and at the end, so returned weights are never
+worse on validation than the base checkpoint. That guarantee
+is about validation, not deployment: keep a final set of
+tables untouched by training and by dose selection, and judge
+there. Report base vs diet pinball in absolute units, seed
+spread, coverage and width, any aggregate metric the decision
+uses (a total over a whole held-out group can fail to improve
+while per-table pinball improves), and a generic-task check if
+forgetting matters.
+
+Evidence to calibrate expectations: bike-share stations with a
+held-out city, pinball 0.3246 to 0.3162 (zepto) and 0.3241 to
+0.3175 (atto), aggregate city total not improved, static specs
+tied no-specs. Census survey areas with held-out states, zepto
+0.1764 base to 0.1737 at `lr=1e-4` (mean of 3 seeds, sd
+0.0001), soup 0.1735, gentle `lr=2e-6` only 0.1759, specs
+helped. Real, modest, family-dependent.
+
+Kill criteria, decide before training: abandon the diet and
+keep the base checkpoint if held-out-table pinball does not
+beat base by more than seed spread, if `best_step` is 0, if
+the aggregate metric you care about does not improve, if
+coverage on held-out tables worsens, or if a generic task
+regresses. A refused diet is a result, like a refused boost.
+
+Pitfalls specific to diets: training on tables that include
+the deployment group and then claiming held-out performance;
+tuning dose on the final test tables; declaring static specs
+but serving context from one table only and expecting spec
+effects at query time without donor variation in training;
+comparing diet pinball against a base checkpoint evaluated
+with a different context size or estimator count; saving over
+the only copy of the base checkpoint. See
+`references/pitfalls.md`.
 
 ## Explainability, with limits
 
@@ -271,5 +405,8 @@ Prefer ALE when features are correlated.
 - Point metric, pinball, coverage and width at the stated level.
 - Any escalation rung used, with its out-of-fold evidence; gate
   verdict if boosting was considered.
+- If a diet was run: table counts for train, validation, and
+  final held-out sets, dose, `best_step`, base vs diet pinball
+  on untouched tables, and the kill-criteria verdict.
 - Known limits: truncation at the context cap, calibration drift,
   extrapolation beyond the context range.

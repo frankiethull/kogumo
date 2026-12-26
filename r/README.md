@@ -24,8 +24,9 @@ Complete and parity-tested against the Python implementation:
 - Formula and data frame interfaces, predict types numeric, median,
   and quantile.
 - Fine-tuning in native R torch (`kogumo_finetune()`), including
-  freeze modes, LoRA, and teacher distillation, with adapted
-  weights saved as safetensors (`kogumo_save_weights()`).
+  freeze modes, LoRA, and teacher distillation, plus stage-3 diet
+  training on a family of related tables (`kogumo_diet()`), with
+  adapted weights saved as safetensors (`kogumo_save_weights()`).
 - Native extensions, two layers: readable pipe-friendly S3
   interfaces (`kogumo_oof()`, `kogumo_conformal()`,
   `kogumo_ensemble()`, `kogumo_boost()`, `kogumo_weights()`) over
@@ -127,9 +128,15 @@ cal_core <- kogumo_conformal_cqr(q_cal, y_cal, q_test, alpha = 0.2)
 dataset: resampled context/query batches, pinball loss through the
 model's own recipe, best-validation weights restored. Defaults
 mirror the Python package (`epochs = 75`, `iters_per_epoch = 10`,
-`lr = 1e-6`). It returns an updated `kogumo_fit` object, so
-`predict()` works as before, with per-epoch validation RMSE in
-`$finetune_history`.
+`lr = 1e-5`, checkpoint selection by validation pinball,
+`val_metric = "pinball"`; `val_metric = "rmse"` is still
+available and both metrics are recorded). The `lr` default was
+raised from 1e-6, which package experiments showed is far too
+gentle to move the checkpoint; the validated strong dose
+(`lr = 1e-4`, 450 steps) is for many-table diet training below,
+not single-table fine-tuning. It returns an updated `kogumo_fit`
+object, so `predict()` works as before, with per-epoch
+validation pinball and RMSE in `$finetune_history`.
 
 ```r
 model <- kogumo_use(y ~ ., data = train, tier = "zepto",
@@ -139,8 +146,9 @@ model <- kogumo_use(y ~ ., data = train, tier = "zepto",
 # head (cheapest, safest on tiny data), "icl" the in-context
 # transformer stack plus head, "lora" rank-4 LoRA deltas on ICL
 # MLP linears, merged back on return (use a higher lr, ~1e-3).
-# Keep lr in [1e-6, 1e-5] for full fine-tuning of small tiers.
-tuned <- kogumo_finetune(model, freeze = "head", lr = 3e-6)
+# Default lr = 1e-5 for full fine-tuning; compare against the
+# frozen checkpoint on held-out data before trusting a gain.
+tuned <- kogumo_finetune(model, freeze = "head")
 tuned$finetune_history
 predict(tuned, new_data = test, type = "quantile")
 
@@ -162,10 +170,123 @@ reloaded <- kogumo_use(y ~ ., data = train, tier = "zepto",
 
 Worked examples ship as vignettes:
 `vignette("finetune-distill", package = "kogumo")` for freeze modes,
-teacher choice, and reading the validation history, and
+teacher choice, and reading the validation history,
+`vignette("diet", package = "kogumo")` for stage-3 diet training
+on a family of tables, and
 `vignette("extensions", package = "kogumo")` for the readable
 interfaces, honest out-of-fold generation, the boosting gate,
 Caruana weights, and CQR/Mondrian coverage.
+
+## Stage-3 diet training on a family of tables
+
+`kogumo_diet()` continues training a checkpoint on many related
+tables that share a schema (stations in a bike-share system,
+survey areas in a census release, stores in a retail chain), so
+it specializes to that family while staying an in-context model
+for new tables from the same family. This is the many-table
+counterpart of single-table fine-tuning above. Use it with tens
+of tables at minimum, hundreds if you have them, when you will
+predict on new tables from the same family. With one table,
+fine-tune; with a handful, stay zero-shot and spend context
+first.
+
+```r
+library(kogumo)
+
+# tables: list of data frames sharing a schema, each containing
+# the target column, or list(x = , y = ) elements.
+# validation_tables: whole tables held out of training. Without
+# them, 20% of tables are split off by table
+# (val_table_frac = 0.2).
+base <- kogumo_use(target ~ ., data = tables[[1]], tier = "zepto",
+                   num_estimators = 8)
+adapted <- kogumo_diet(base, tables = tables, target = "target",
+                       validation_tables = validation_tables,
+                       static_cols = c("capacity", "latitude",
+                                       "longitude"))
+adapted$diet_history$initial_val_pinball
+adapted$diet_history$best_val_pinball
+adapted$diet_history$best_step
+kogumo_save_weights(adapted, "kogumo-zepto-diet.safetensors")
+
+# New table: reload the adapted weights with its own context.
+new_fit <- kogumo_use(target ~ ., data = new_table, tier = "zepto",
+                      num_estimators = 8,
+                      weights_path = "kogumo-zepto-diet.safetensors")
+predict(new_fit, new_data = query, type = "quantile")
+```
+
+Recommended setup, which is the default in both languages:
+full fine-tuning at `lr = 1e-4`, `steps = 450`,
+`context_size = 1024`, `query_size = 256`, `donor_frac = 0.5`,
+`val_table_frac = 0.2`, `eval_every = 50`, `seed = 0`,
+`n_seeds = 1`, `temporal = FALSE`. Checkpoint selection uses
+normalized pinball on whole held-out tables, evaluated at step
+0, every `eval_every` steps, and at the end, so the returned
+weights are never worse on validation than the starting
+checkpoint. Row-level validation splits leak table identity and
+flatter the result; hold out whole tables, ideally a
+deployment-like group (a whole city, a whole region), and keep
+a final set of tables that neither training nor dose selection
+touches.
+
+Mixed donor context is what makes static per-table specs
+usable. A spec column (capacity, coordinates, a region code) is
+constant inside one table, and a constant column carries no
+signal. Each training episode therefore builds its context half
+from the target table and half from donor blocks of other
+tables (`donor_frac = 0.5`), so specs vary inside the context
+while the query rows stay on the target table. Declare spec
+columns with `static_cols`; the call refuses `donor_frac = 0`
+with static columns declared, because that combination cannot
+learn from them. Set `temporal = TRUE` for time-ordered tables:
+episodes take a contiguous context block followed by the query
+block. Set `n_seeds = 3` if the compute budget allows: several
+seeds are trained from the same starting checkpoint and
+weight-averaged into one checkpoint (model soup), with
+`soup_val_pinball` in `$diet_history`.
+
+Evidence, stated plainly. Two public test families, whole groups
+held out so no table in validation or test was trained on:
+
+- Bike-share stations, held-out city: held-out-table pinball
+  improved from 0.3246 to 0.3162 (zepto) and from 0.3241 to 0.3175
+  (atto). The aggregate total over the whole held-out city did not
+  improve, and static spec columns tied a no-specs ablation.
+- Census survey areas, held-out states: zepto pinball went from
+  0.1764 (base checkpoint) to 0.1737 at the recommended dose
+  (mean of 3 seeds, sd 0.0001), and the 3-seed soup reached
+  0.1735. A gentle dose (`lr = 2e-6`) reached only 0.1759, roughly
+  50x under-dosed; `lr = 1e-3` broke the checkpoint. LoRA and
+  partial fine-tuning underperformed full fine-tuning, mixing
+  donor context into a frozen checkpoint gave no gain, and static
+  spec columns helped here.
+
+So gains are real but modest, dose matters more than cleverness,
+and the result depends on the family. A diet is a specialization
+step with a validation gate, not a guarantee.
+
+Limits and kill criteria. Keep the base checkpoint and abandon
+the diet for your family if any of these hold: held-out-table
+pinball does not beat the base checkpoint by more than seed
+spread; the best step is step 0 (selection returned the starting
+weights); an aggregate metric your decision actually uses (for
+example a total over a whole held-out group) does not improve
+even when per-table pinball does; interval coverage on held-out
+tables gets worse; or a generic task you care about regresses
+after the diet, which is forgetting. Judge all of that on tables
+that were neither trained on nor used to pick the dose, and
+report absolute pinball deltas, not percentages on a small base.
+
+Dose is family-dependent, so validate `lr` around 1e-4 on
+held-out tables before trusting a diet on a new family, and do
+not import the diet dose into single-table fine-tuning, where
+the default stays `lr = 1e-5` with pinball selection
+(`val_metric = "pinball"`). Worked version:
+`vignette("diet", package = "kogumo")`. The Python package
+mirrors this as `diet_train()` and `KogumoRegressor.diet()`
+with identical defaults, plus a runnable synthetic smoke
+example at `python/examples/diet.py`.
 
 ## Explainability
 
@@ -211,6 +332,7 @@ Suggests only); the frames stay the source of truth.
 | predict quantiles | `predict_quantiles()` | `predict(..., type = "quantile")` |
 | fine-tune | `finetune(model, X, y, freeze=...)` | `kogumo_finetune(object, ...)` |
 | distillation | `finetune(..., teacher=..., X_unlabeled=...)` | `kogumo_finetune(..., teacher=..., x_unlabeled=...)` |
+| stage-3 diet training | `diet_train(model, tables, ...)` / `KogumoRegressor.diet(tables, ...)` | `kogumo_diet(object, tables, ...)` |
 | conformal (CQR + Mondrian) | `conformal_cqr()`, `conformal_mondrian()` | `kogumo_conformal_cqr()`, `kogumo_conformal_mondrian()` |
 | Caruana ensemble selection | `caruana()` | `kogumo_caruana()` |
 | boosting gate + shrinkage | `boost_gate()`, `boost_shrinkage()` | `kogumo_boost_gate()`, `kogumo_boost_shrinkage()` |

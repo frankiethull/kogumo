@@ -161,14 +161,15 @@ model = NanoKumoTabular.from_pretrained(
     config="atto", device="cpu")
 model, history = finetune(
     model, X, y,
-    epochs=75, iters_per_epoch=10, lr=1e-6,
+    epochs=75, iters_per_epoch=10, lr=1e-5,
     freeze="none",           # none, head, icl, lora
     loss_type="pinball",     # or "mse"
+    val_metric="pinball",    # checkpoint selection; or "rmse"
     teacher=None,            # larger-tier model for distillation
     X_unlabeled=None,        # semi-supervised rows, needs teacher
     seed=0,
 )
-history["best_val_rmse"]
+history["best_val_pinball"], history["best_val_rmse"]
 save_checkpoint(model, "adapted.pt")
 ```
 
@@ -183,8 +184,96 @@ kogumo_save_weights(adapted, "adapted.safetensors")
 
 Check `help(kogumo_finetune)` and the finetune-distill vignette for
 the full argument list before use; defaults mirror Python
-(`epochs = 75`, `iters_per_epoch = 10`, `lr = 1e-6`). Best
-validation weights are restored on return in both languages.
+(`epochs = 75`, `iters_per_epoch = 10`, `lr = 1e-5`,
+`val_metric = "pinball"`). The `lr` default was raised from
+1e-6, which was far too gentle to move the checkpoint; pinball
+selection is the default because RMSE selection can improve
+point error while quantile quality worsens. Both validation
+metrics are recorded in the history either way. Best validation
+weights are restored on return in both languages. LoRA
+(`freeze="lora"` / `freeze = "lora"`, lr around 1e-3) merges
+back into plain layers on return, and direct readers of a
+wrapped layer's weight or bias see the merged weight and base
+bias during training.
+
+## Stage-3 diet training
+
+Many related tables, one schema, deployment on new tables from
+the same family. Defaults identical in both languages: full
+fine-tuning, `lr=1e-4`, `steps=450`, `context_size=1024`,
+`query_size=256`, `donor_frac=0.5`, `val_table_frac=0.2`,
+`eval_every=50`, `seed=0`, `n_seeds=1`, `temporal=False`.
+Mixed donor context (`donor_frac`) makes static per-table spec
+columns vary inside the context so they can be learned;
+declare them with `static_cols`. Whole tables are held out for
+validation and selection is normalized pinball on those
+tables. `n_seeds > 1` weight-averages seeds (model soup).
+`temporal=True` for time-ordered tables. See SKILL.md for when
+to use it, evidence, and kill criteria.
+
+Python:
+
+```python
+from kogumo import KogumoRegressor, NanoKumoTabular, diet_train
+from kogumo import DIET_DEFAULTS, save_checkpoint
+
+# Estimator form. tables: DataFrames with the target column,
+# or (X, y) tuples, all sharing one schema.
+model = KogumoRegressor(tier="zepto", num_estimators=8)
+model.diet(tables, target="target",
+           validation_tables=validation_tables,  # whole tables
+           static_cols=["capacity", "latitude", "longitude"],
+           lr=1e-4, steps=450, context_size=1024, query_size=256,
+           donor_frac=0.5, val_table_frac=0.2, eval_every=50,
+           seed=0, n_seeds=1, temporal=False)
+model.diet_history_["initial_val_pinball"]
+model.diet_history_["best_val_pinball"]   # and ["best_step"]
+model.diet_history_["soup_val_pinball"]   # None unless n_seeds > 1
+model.use(X_new_table, y_new_table)
+
+# Low-level form, same defaults, returns (model, history).
+base = NanoKumoTabular.from_pretrained(
+    "Nanite-Labs/nanites-kogumo-zepto-tabular", "model.pt",
+    device="cpu")
+base, history = diet_train(base, tables, target="target",
+                           validation_tables=validation_tables,
+                           static_cols=["capacity"])
+save_checkpoint(base, "kogumo-zepto-diet.pt")
+print(DIET_DEFAULTS)
+```
+
+R:
+
+```r
+library(kogumo)
+
+base <- kogumo_use(target ~ ., data = tables[[1]], tier = "zepto",
+                   num_estimators = 8)
+# tables: list of data frames with the target column, or
+# list(x = , y = ) elements, all sharing one schema.
+adapted <- kogumo_diet(
+  base, tables = tables, target = "target",
+  validation_tables = validation_tables,  # whole tables
+  static_cols = c("capacity", "latitude", "longitude"),
+  lr = 1e-4, steps = 450, context_size = 1024, query_size = 256,
+  donor_frac = 0.5, val_table_frac = 0.2, eval_every = 50,
+  seed = 0, n_seeds = 1, temporal = FALSE)
+adapted$diet_history$initial_val_pinball
+adapted$diet_history$best_val_pinball   # and $best_step
+adapted$diet_history$soup_val_pinball   # NULL unless n_seeds > 1
+kogumo_save_weights(adapted, "kogumo-zepto-diet.safetensors")
+new_fit <- kogumo_use(target ~ ., data = new_table, tier = "zepto",
+                      num_estimators = 8,
+                      weights_path = "kogumo-zepto-diet.safetensors")
+predict(new_fit, new_data = query, type = "quantile")
+```
+
+History fields in both languages: `val_steps`, `val_pinball`,
+`best_val_pinball`, `best_step`, `initial_val_pinball`,
+`seed_histories`, `soup_val_pinball`, and `config` (including
+train and validation table counts). Worked versions:
+`python/examples/diet.py` (synthetic smoke test, random-init
+zepto, few steps) and `vignette("diet", package = "kogumo")`.
 
 ## Explainability
 
