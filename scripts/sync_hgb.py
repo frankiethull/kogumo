@@ -2,7 +2,7 @@
 """Sync the vendored hgb.hpp copies from the canonical cpp/hgb.hpp.
 
 Canonical source: cpp/hgb.hpp at the repo root. Committed copies ship
-inside both packages (python/kogumo/hgb.hpp, r/src/hgb.hpp) because
+inside both packages (python/kogumo/hgb.hpp, r/src/hgb.h) because
 subdirectory installs build from the subfolder alone and cannot reach
 the repo root. Same mechanism as scripts/sync_skills.py.
 
@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CANONICAL = ROOT / "cpp" / "hgb.hpp"
 COPIES = [ROOT / "python" / "kogumo" / "hgb.hpp",
-          ROOT / "r" / "src" / "hgb.hpp"]
+          ROOT / "r" / "src" / "hgb.h"]
 
 
 def main():

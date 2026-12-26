@@ -3,7 +3,7 @@
 # the tree residual learner behind kogumo_boost(residual = "hgb").
 # Clean-room squared-error histogram booster (255 value bins plus a
 # missing bin, leaf-wise growth, L2 leaf regularization, shrinkage),
-# implemented once in src/hgb.hpp and vendored into both packages so
+# implemented once in src/hgb.h and vendored into both packages so
 # results are identical across languages. No XGBoost, LightGBM, or
 # CatBoost dependency, and no Rcpp: the binding is .Call over plain
 # lists, so fitted objects survive saveRDS.

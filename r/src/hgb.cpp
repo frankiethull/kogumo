@@ -9,7 +9,7 @@
 
 #include <vector>
 
-#include "hgb.hpp"
+#include "hgb.h"
 
 namespace {
 
