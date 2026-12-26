@@ -47,7 +47,7 @@ kogumo = ["skills/**/*.md"]
 
 [tool.cibuildwheel]
 # Compiled hgb.cpp extension: wheels are platform-specific.
-# musllinux skipped (torch has no musllinux wheels to pair with).
+# musllinux and win32 skipped (torch has no wheels for either to pair with).
 build = ["cp311-*", "cp312-*", "cp313-*"]
-skip = ["*-musllinux_*"]
+skip = ["*-musllinux_*", "*-win32"]
 test-command = "python -c \"from kogumo.hgb import HGBRegressor; import numpy as np; X=np.random.default_rng(0).normal(size=(200,3)); y=X[:,0]*2; m=HGBRegressor(max_iter=10).fit(X,y); assert np.all(np.isfinite(m.predict(X)))\""
