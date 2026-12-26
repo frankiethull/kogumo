@@ -8,14 +8,14 @@ rather than guessing.
 ## Install
 
 ```bash
-pip install "kogumo @ git+https://github.com/frankiethull/kogumo.git#subdirectory=python"
+pip install kogumo
 ```
 
 ```r
 remotes::install_github("frankiethull/kogumo", subdir = "r")
 ```
 
-Not yet on PyPI. Weights download from Hugging Face
+Weights download from Hugging Face
 (`Nanite-Labs/nanites-kogumo-<tier>-tabular`) on first use and
 cache locally. This skill ships inside both packages:
 `kogumo.install_skills()` in Python and `kogumo_install_skills()`

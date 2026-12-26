@@ -128,11 +128,10 @@ upper = 90`), and point prediction defaults differ. Python
 returns the mean over quantiles; ask for `type = "median"` to match
 Python. State which point prediction you report.
 
-Install, if the package is missing. Python, from the repository
-(not yet on PyPI):
+Install, if the package is missing. Python, from PyPI:
 
 ```bash
-pip install "kogumo @ git+https://github.com/frankiethull/kogumo.git#subdirectory=python"
+pip install kogumo
 ```
 
 CPU-only users should install the CPU build of torch first to avoid

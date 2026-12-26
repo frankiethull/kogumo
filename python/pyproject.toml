@@ -1,25 +1,43 @@
 [build-system]
-requires = ["setuptools>=70"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "kogumo"
-version = "1.5.0"
+version = "1.5.1"
 description = "Kogumo: nano-scale tabular foundation models for regression (micro 3.67M to zepto 0.18M params, 99-quantile in-context learning)"
+readme = "README.md"
 requires-python = ">=3.11"
-license = {text = "Apache-2.0"}
+license = "Apache-2.0"
+authors = [
+    {name = "Francis Thomas Hull", email = "frankiethull@proton.me"},
+]
+keywords = ["tabular", "foundation-model", "regression", "quantiles", "in-context-learning"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
     "numpy",
     "pandas",
     "scikit-learn",
     "torch>=2.9",
     "huggingface_hub",
-    "structured-data-models @ git+https://github.com/NVIDIA/structured-data-models.git@adc3c317aca0839b9dabf4684e576454f8a4412a",
+    "structured-data-models>=0.4,<0.5",
 ]
 
 [project.optional-dependencies]
 test = ["pytest"]
 viz = ["plotnine"]
+
+[project.urls]
+Homepage = "https://github.com/frankiethull/kogumo"
+Repository = "https://github.com/frankiethull/kogumo"
+Checkpoints = "https://huggingface.co/collections/Nanite-Labs/little-kumo-nano-tabular-foundation-models"
 
 [tool.setuptools.packages.find]
 include = ["kogumo*"]

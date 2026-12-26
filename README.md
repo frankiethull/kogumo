@@ -42,7 +42,13 @@ vs RandomForest-default, lower is better, RF = 1.000.
 
 ## Python
 
-Not yet on PyPI. Install from this repository:
+Install from PyPI:
+
+```bash
+pip install kogumo
+```
+
+Or from source, straight from this repository:
 
 ```bash
 pip install "kogumo @ git+https://github.com/frankiethull/kogumo.git#subdirectory=python"

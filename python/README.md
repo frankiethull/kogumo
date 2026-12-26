@@ -30,7 +30,13 @@ Kumo weights are not redistributed.
 
 ## Install
 
-Not yet on PyPI. Install from this repository (the Python package lives
+Install from PyPI:
+
+```bash
+pip install kogumo
+```
+
+Or from source, straight from the repository (the Python package lives
 in the `python/` subfolder):
 
 ```bash
@@ -49,9 +55,8 @@ multi-GB CUDA stack that the unpinned torch dependency otherwise pulls:
 `pip install torch --index-url https://download.pytorch.org/whl/cpu`,
 then run the install command above.
 
-Building needs setuptools>=70 for the pinned structured-data-models
-dependency. `pip install kogumo` will work once the package is published
-to PyPI; it is not published yet.
+Building from source needs setuptools>=77. The structured-data-models
+dependency comes from PyPI (`>=0.4,<0.5`).
 
 For agents: this package bundles a usage skill for agent harnesses.
 Run `kogumo.install_skills()` once in your project to copy it into

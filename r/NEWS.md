@@ -1,3 +1,11 @@
+# kogumo 0.6.1
+
+* No R changes. Version bump to accompany Python 1.5.1, the first
+  PyPI release of the Python package (`pip install kogumo`, with
+  structured-data-models now taken from PyPI instead of a pinned
+  git commit). The bundled skill now leads with `pip install
+  kogumo` for Python; R install is unchanged.
+
 # kogumo 0.6.0
 
 * Add stage-3 diet training for a family of related tables that
