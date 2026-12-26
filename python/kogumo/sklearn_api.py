@@ -326,6 +326,36 @@ class KogumoRegressor(RegressorMixin, BaseEstimator):
             )
         return self
 
+    def diet(self, tables, *, target="target", validation_tables=None,
+             static_cols=None, **kwargs):
+        """Stage-3 diet-train this estimator's checkpoint on many tables.
+
+        ``tables`` is a list of DataFrames sharing a schema with the
+        ``target`` column, or ``(X, y)`` tuples. Defaults are the
+        experimentally recommended setup (full fine-tuning, lr=1e-4,
+        450 steps, mixed donor context, held-out-table pinball
+        selection); see ``kogumo.diet_train`` for guidance and limits.
+        Weights are updated in place and ``diet_history_`` is stored.
+        If context was already stored with use()/fit(), it is refit so
+        predictions use the adapted weights; otherwise call use() next.
+        Returns self.
+        """
+        from kogumo.diet import diet_train
+
+        self._validate_params()
+        self.device_ = getattr(self, "device_", None) or self.device or (
+            "cuda" if torch.cuda.is_available() else "cpu"
+        )
+        model = self._load_model(self.device_)
+        _, history = diet_train(
+            model, tables, target=target,
+            validation_tables=validation_tables, static_cols=static_cols,
+            **kwargs)
+        self.diet_history_ = history
+        if hasattr(self, "X_context_"):
+            self.fit(self.X_context_, self.y_context_)
+        return self
+
     def use(self, X, y):
         """Use the pretrained model on labeled rows. Alias of fit().
 

@@ -6,12 +6,19 @@ Mirrors upstream structured-data-models' benchmark `full_finetune`
 single-task regression models: carve a validation split from your pooled
 labeled data, repeatedly resample (context, query) batches from the rest,
 train with pinball loss through the model's own inference recipe
-(1 estimator), and keep the weights with the best validation RMSE.
+(1 estimator), and keep the weights with the best validation metric
+(pinball by default; RMSE selection can improve point error while
+quantile quality worsens, measured in package experiments).
 
-Hyperparameter guidance (defaults mirror upstream TabArena fine-tuning):
-  lr=1e-6            full fine-tuning of a pretrained TFM; raise toward
-                     1e-5 only for very small tiers / tiny datasets, with
-                     validation-based checkpoint selection as the guard.
+Hyperparameter guidance:
+  lr=1e-5            single-table full fine-tuning default, raised from
+                     1e-6 after package experiments showed 1e-6 is far
+                     too gentle to move the checkpoint. Strong-dose
+                     single-table tuning is untested and can hurt; the
+                     validated strong dose (lr=1e-4, 450 steps) is for
+                     many-table diet training, see kogumo.diet. Keep
+                     validation-based checkpoint selection as the guard
+                     and compare against the frozen checkpoint.
   epochs=75 x iters_per_epoch=10   (750 optimizer steps at defaults)
   train_size=10000   rows resampled per iteration (capped by your pool)
   context_frac=0.8, val_frac=0.2
@@ -66,8 +73,10 @@ class _LoRALinear(torch.nn.Module):
         torch.nn.init.normal_(self.lora_A, std=0.02)
 
     @property
-    def weight(self):  # SDM attention kernels read .weight on some Linears
-        return self.base.weight
+    def weight(self):
+        # Direct readers (attention kernels slice .weight) must see the
+        # merged weight, base plus LoRA delta, not the frozen base.
+        return self.base.weight + self.scale * (self.lora_B @ self.lora_A)
 
     @property
     def bias(self):
@@ -170,14 +179,23 @@ def _param_groups(model: NanoKumoTabular, freeze: FreezeMode) -> list[torch.nn.P
     return params
 
 
-def _evaluate_rmse(model, x_ctx, y_ctx, x_q, y_q, num_estimators: int, generator) -> float:
+def _evaluate_metrics(model, x_ctx, y_ctx, x_q, y_q, num_estimators: int, generator) -> dict[str, float]:
     model.eval()
     with torch.inference_mode():
         out = model(x_context=x_ctx, y_context=y_ctx, x_query=x_q,
                     num_estimators=num_estimators, generator=generator)
-    pred = out.numerical.float().mean(dim=-1)  # mean over quantile columns
+    quantiles = out.numerical.float()
+    pred = quantiles.mean(dim=-1)  # mean over quantile columns
     target = y_q.numerical.squeeze(-1).float()
-    return float((pred - target).pow(2).mean().sqrt().item())
+    return {
+        "rmse": float((pred - target).pow(2).mean().sqrt().item()),
+        "pinball": float(pinball_loss(quantiles, target).item()),
+    }
+
+
+def _evaluate_rmse(model, x_ctx, y_ctx, x_q, y_q, num_estimators: int, generator) -> float:
+    return _evaluate_metrics(model, x_ctx, y_ctx, x_q, y_q,
+                             num_estimators, generator)["rmse"]
 
 
 def _teacher_aligned(teacher, xc, yc, xq, gen, target_q: int) -> torch.Tensor:
@@ -196,7 +214,7 @@ def finetune(
     *,
     epochs: int = 75,
     iters_per_epoch: int = 10,
-    lr: float = 1e-6,
+    lr: float = 1e-5,
     train_size: int = 10_000,
     context_frac: float = 0.8,
     val_frac: float = 0.2,
@@ -207,6 +225,7 @@ def finetune(
     lora_rank: int = 4,
     lora_alpha: float = 8.0,
     loss_type: Literal["pinball", "mse"] = "pinball",
+    val_metric: Literal["pinball", "rmse"] = "pinball",
     teacher: NanoKumoTabular | None = None,
     distill_alpha: float = 1.0,
     X_unlabeled: pd.DataFrame | np.ndarray | None = None,
@@ -215,9 +234,15 @@ def finetune(
     """Fine-tune ``model`` in place on one labeled dataset (regression).
 
     Returns ``(model, history)`` with model holding its best-validation
-    weights (eval mode). ``history`` has per-epoch ``val_rmse`` and the
-    ``best_val_rmse``. See module docstring for hyperparameter guidance.
+    weights (eval mode). ``history`` has per-epoch ``val_rmse`` and
+    ``val_pinball`` (initial value first), the selected ``val_metric``,
+    and its best value. Selection defaults to pinball because RMSE
+    selection can worsen quantile quality. See module docstring for
+    hyperparameter guidance; for many related tables use
+    ``kogumo.diet_train`` instead.
     """
+    if val_metric not in ("pinball", "rmse"):
+        raise ValueError(f"val_metric must be 'pinball' or 'rmse', got {val_metric!r}")
     device = next(model.parameters()).device
     x_pool, y_pool, stypes = _to_tables(X, y, device)
     x_unl = None
@@ -267,9 +292,17 @@ def finetune(
     else:
         params = _param_groups(model, freeze)
     opt = torch.optim.AdamW(params, lr=lr, weight_decay=weight_decay)
-    history: dict[str, Any] = {"val_rmse": [], "best_val_rmse": None}
-    best = _evaluate_rmse(model, x_tr, y_tr, x_val, y_val, val_estimators, gen)
-    history["val_rmse"].append(best)
+    history: dict[str, Any] = {"val_rmse": [], "val_pinball": [],
+                               "val_metric": val_metric,
+                               "best_val_rmse": None,
+                               "best_val_pinball": None,
+                               "best_val_metric": None}
+    initial = _evaluate_metrics(model, x_tr, y_tr, x_val, y_val,
+                                val_estimators, gen)
+    best = initial[val_metric]
+    best_metrics = dict(initial)
+    history["val_rmse"].append(initial["rmse"])
+    history["val_pinball"].append(initial["pinball"])
     best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
 
 
@@ -302,17 +335,22 @@ def finetune(
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
                 opt.step()
-        metric = _evaluate_rmse(model, x_tr, y_tr, x_val, y_val, val_estimators, gen)
-        history["val_rmse"].append(metric)
-        if metric < best:
-            best = metric
+        metrics = _evaluate_metrics(model, x_tr, y_tr, x_val, y_val,
+                                    val_estimators, gen)
+        history["val_rmse"].append(metrics["rmse"])
+        history["val_pinball"].append(metrics["pinball"])
+        if metrics[val_metric] < best:
+            best = metrics[val_metric]
+            best_metrics = dict(metrics)
             best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
 
     model.load_state_dict({k: v.to(device) for k, v in best_state.items()})
     for parent, attr, holder in wrapped:  # merge LoRA deltas, restore plain Linears
         setattr(parent, attr, holder.merged())
     model.eval()
-    history["best_val_rmse"] = best
+    history["best_val_metric"] = best
+    history["best_val_rmse"] = best_metrics["rmse"]
+    history["best_val_pinball"] = best_metrics["pinball"]
     if teacher is not None:
         history["teacher_config"] = getattr(
             teacher, "config_name", f"{type(teacher).__name__}:{getattr(teacher, 'size', '?')}"
