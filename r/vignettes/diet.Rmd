@@ -1,0 +1,243 @@
+---
+title: "Stage-3 diet training on a family of tables"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Stage-3 diet training on a family of tables}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+`kogumo_use()` never trains anything, and `kogumo_finetune()`
+adapts a checkpoint to one labeled dataset. `kogumo_diet()` is
+the many-table version: it continues training a checkpoint on a
+family of related tables that share a schema (stations in a
+bike-share system, survey areas in a census release, stores in
+a retail chain), so the checkpoint specializes to that family
+while staying an in-context model for new tables from the same
+family. New tables still supply context rows at prediction
+time; the diet changes how the model reads that context.
+
+Chunks that need model weights are shown with `eval = FALSE`,
+since weights download on first use and diet training takes
+minutes, not seconds. The synthetic family below is generated
+in a chunk that does run, so the data shapes are real. Run the
+`eval = FALSE` chunks interactively with your own tables to get
+your own numbers.
+
+```{r}
+library(kogumo)
+```
+
+## When a diet fits, and when it does not
+
+Use a diet when all of these hold:
+
+- Tens of tables at minimum, hundreds if you have them, all
+  sharing one schema and one target relationship.
+- Deployment means predicting on new tables from the same
+  family, not just new rows of tables you already have.
+- You can hold out whole tables for validation, and keep a
+  final set of tables untouched by training and by dose
+  selection.
+
+Do not use a diet for one table (that is `kogumo_finetune()`),
+for a handful of tables (stay zero-shot and spend context
+first), or for tables with different schemas. Without held-out
+tables there is no honest gate, and a diet without a gate is a
+guess with extra steps.
+
+## A synthetic family, for shape
+
+One data frame per site. `spec` is a static per-table column:
+constant inside a table, like capacity or coordinates. Static
+specs are the interesting part, and the hard part, for reasons
+below.
+
+```{r}
+make_family <- function(n_tables = 30, n_rows = 400, seed = 0) {
+  set.seed(seed)
+  lapply(seq_len(n_tables), function(t) {
+    level <- rnorm(1, sd = 2)
+    spec <- as.numeric(t)
+    x1 <- rnorm(n_rows)
+    x2 <- rnorm(n_rows)
+    data.frame(
+      x1 = x1, x2 = x2, spec = spec,
+      target = level + 0.3 * spec + 2 * x1 - x2 +
+        rnorm(n_rows, sd = 0.3))
+  })
+}
+tables <- make_family()
+train_tables <- tables[1:20]
+validation_tables <- tables[21:25]  # whole tables, never trained on
+final_tables <- tables[26:30]       # untouched until the verdict
+str(tables[[1]])
+```
+
+Split by table, never by row. A row-level split leaks table
+identity: validation rows come from tables the training already
+saw, pinball flatters the diet, and checkpoint selection keeps
+weights that do not generalize to new tables. Prefer validation
+tables that look like deployment, for example a whole city or a
+whole region held out, passed explicitly as
+`validation_tables`. Without them, `kogumo_diet()` splits off
+`val_table_frac = 0.2` of tables by table.
+
+## The recommended recipe
+
+The defaults are the recipe, identical in Python and R: full
+fine-tuning at `lr = 1e-4` for `steps = 450`,
+`context_size = 1024`, `query_size = 256`, mixed donor context
+with `donor_frac = 0.5`, validation pinball evaluated at step
+0, every `eval_every = 50` steps, and at the end. Checkpoint
+selection uses normalized pinball on the held-out tables, so
+larger-scale tables do not dominate and the returned weights
+are never worse on validation than the starting checkpoint.
+
+```{r, eval = FALSE}
+base <- kogumo_use(target ~ ., data = train_tables[[1]],
+                   tier = "zepto", num_estimators = 8)
+
+adapted <- kogumo_diet(
+  base, tables = train_tables, target = "target",
+  validation_tables = validation_tables,
+  static_cols = "spec")
+# Defaults, spelled out: lr = 1e-4, steps = 450,
+# context_size = 1024, query_size = 256, donor_frac = 0.5,
+# val_table_frac = 0.2, eval_every = 50, seed = 0,
+# n_seeds = 1, temporal = FALSE.
+
+adapted$diet_history$initial_val_pinball
+adapted$diet_history$best_val_pinball
+adapted$diet_history$best_step
+adapted$diet_history$val_pinball
+```
+
+Dose is the whole game. Gentle rates near 1e-6 to 2e-6
+under-dose a diet by roughly 50x and barely move the
+checkpoint; `lr = 1e-3` breaks it. LoRA and partial
+fine-tuning underperformed full fine-tuning in package
+experiments, so there is no freeze mode here. Dose is still
+family-dependent: validate `lr` around 1e-4 on held-out tables
+before trusting a diet on a new family. Do not carry the diet
+dose into single-table fine-tuning, where the default stays
+`lr = 1e-5` with pinball checkpoint selection
+(`val_metric = "pinball"` in `kogumo_finetune()`).
+
+## Mixed donor context and static specs
+
+A static spec column is constant inside one table, and a
+constant column carries no signal: the model cannot learn what
+`spec` does from episodes where it never varies. Each training
+episode therefore builds its context half from the target table
+and half from donor blocks of other tables (`donor_frac =
+0.5`), so specs vary inside the context while the query rows
+stay on the target table. Declare spec columns with
+`static_cols`; `kogumo_diet()` refuses `donor_frac = 0` with
+static columns declared, because that combination cannot learn
+from them. Serving donor context to a frozen checkpoint is not
+a substitute: in experiments, mixing without training gave no
+gain. The gain comes from training with mixed context.
+
+For time-ordered tables, set `temporal = TRUE`: episodes take a
+contiguous context block followed by the query block, instead
+of iid rows. With compute budget to spare, set `n_seeds = 3`:
+three seeds train from the same starting checkpoint and their
+weights are averaged into one checkpoint (model soup), with
+the soup validation pinball in
+`adapted$diet_history$soup_val_pinball`. In the census test
+below, the soup beat every single seed.
+
+## Evidence, stated plainly
+
+Two public test families, whole groups held out so no
+validation or test table was trained on:
+
+- Bike-share stations, held-out city: held-out-table pinball
+  improved from 0.3246 to 0.3162 (zepto) and from 0.3241 to
+  0.3175 (atto). The aggregate total over the whole held-out
+  city did not improve, and static spec columns tied a
+  no-specs ablation.
+- Census survey areas, held-out states: zepto pinball went
+  from 0.1764 (base checkpoint) to 0.1737 at the recommended
+  dose (mean of 3 seeds, sd 0.0001), and the 3-seed soup
+  reached 0.1735. A gentle dose (`lr = 2e-6`) reached only
+  0.1759. Static spec columns helped here.
+
+Gains are real but modest, and family-dependent. Report
+absolute pinball deltas, not percentages on a small base.
+
+## Judging the result, and kill criteria
+
+Judge on the final tables, which neither training nor dose
+selection touched, against the base checkpoint with the same
+context size and estimator count. Save adapted weights to a
+new path, never over the base checkpoint, then reload each
+checkpoint with context from a final table:
+
+```{r, eval = FALSE}
+kogumo_save_weights(adapted, "kogumo-zepto-diet.safetensors")
+
+pinball <- function(q, truth) {
+  levels <- (1:99) / 100
+  mean(vapply(seq_len(99), function(j) {
+    u <- truth - q[, j]
+    mean(pmax(levels[j] * u, (levels[j] - 1) * u))
+  }, numeric(1)))
+}
+
+score_tables <- function(weights_path = NULL) {
+  mean(vapply(final_tables, function(tab) {
+    # Half the table as labeled context, half as query rows.
+    # Query rows must not be context rows.
+    ctx <- seq_len(nrow(tab) %/% 2)
+    fit <- kogumo_use(target ~ ., data = tab[ctx, ],
+                      tier = "zepto", num_estimators = 8,
+                      weights_path = weights_path)
+    q <- predict(fit, new_data = tab[-ctx, ], type = "quantile")
+    pinball(q, tab$target[-ctx])
+  }, numeric(1)))
+}
+c(base = score_tables(),
+  diet = score_tables("kogumo-zepto-diet.safetensors"))
+```
+
+Both checkpoints get the same context rows, estimator count,
+and query rows, so the comparison measures the weights, not
+the harness.
+Also check interval coverage and width on the final tables,
+any aggregate metric your decision actually uses (a total over
+a whole held-out group can fail to improve while per-table
+pinball improves), and a generic task if forgetting matters
+to you.
+
+Decide kill criteria before training. Keep the base checkpoint
+and abandon the diet for your family if any of these hold:
+
+- Held-out-table pinball does not beat the base checkpoint by
+  more than seed spread.
+- `best_step` is 0, meaning selection returned the starting
+  weights.
+- The aggregate metric you care about does not improve.
+- Interval coverage on held-out tables gets worse.
+- A generic task you care about regresses after the diet.
+
+A refused diet is a result, like a refused boost. Record the
+base tier, table family, dose, and validation history either
+way, so the next attempt starts from evidence.
+
+## Python parity
+
+The same workflow exists in Python with identical defaults:
+`KogumoRegressor.diet(tables, target=...,
+validation_tables=..., static_cols=...)` on the estimator,
+with `diet_history_` stored, and `diet_train(model, tables,
+...)` on a `NanoKumoTabular` checkpoint, returning `(model,
+history)`. Persist with `save_checkpoint(model, path)`. A
+runnable smoke version on a synthetic family with a random-init
+zepto and a few steps ships at `python/examples/diet.py` in the
+repository. It proves the plumbing, not the gain.
