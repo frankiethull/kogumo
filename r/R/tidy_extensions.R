@@ -686,7 +686,7 @@ print.kogumo_ensemble <- function(x, ...) {
 #' OOF predictions. Boosting a tiny tabular foundation model with
 #' itself works on iid tables (OOF residual correlation +0.10 to
 #' +0.34 measured) and fails on temporal regime data (correlation
-#' -0.34 on SP15 power prices); the gate is what separates the two,
+#' -0.34 measured); the gate is what separates the two,
 #' so a refusal is a result, not an error. When the gate passes
 #' and some shrinkage beats the base OOF RMSE, a residual fit is
 #' built on the full data with the OOF residuals as target and
@@ -706,15 +706,43 @@ print.kogumo_ensemble <- function(x, ...) {
 #'   boost, passed to `kogumo_boost_gate()`.
 #' @param seed Optional seed for fold assignment and estimator
 #'   randomization. The caller's RNG state is restored afterwards.
+#' @param residual Residual learner: `"self"` (default, kogumo
+#'   boosting itself) or `"hgb"` (vendored histogram gradient
+#'   boosting tree corrector, `kogumo_hgb()`). On the census income
+#'   many-table testbed the tree corrector captured about six times
+#'   the pinball gain of self-boosting (held-state pinball 0.17350
+#'   to 0.1707 vs 0.17306); it is opt-in because it changes the
+#'   model from a pure tabular foundation model to kogumo plus
+#'   trees. The gate applies either way, and one gated round is the
+#'   whole effect: second-round OOF residual predictions
+#'   anti-correlate on the testbeds measured.
+#' @param shrinkage `"auto"` (default, chosen on OOF RMSE) or a
+#'   fixed number in \[0, 1\]. A fixed shrinkage does not override
+#'   a refusing gate. Mirrors Python.
+#' @param hgb_max_iter,hgb_learning_rate,hgb_max_leaf_nodes
+#'   Tree corrector hyperparameters when `residual = "hgb"`,
+#'   defaults 200, 0.06, 31, mirroring Python `HGBRegressor`.
 #' @return Object of class `kogumo_boost` with the `base` fit (also
 #'   `fit`), `residual_fit` or `NULL`, the `gate` result,
-#'   `resid_corr`, chosen `shrinkage`, `active`, and OOF RMSE
-#'   before (`base_oof_rmse`) and after (`oof_rmse`) boosting.
+#'   `resid_corr`, chosen `shrinkage`, `active`, `residual`, and
+#'   OOF RMSE before (`base_oof_rmse`) and after (`oof_rmse`)
+#'   boosting.
 #' @export
 kogumo_boost <- function(object, data = NULL, y = NULL, folds = 5,
                          blocked = FALSE, min_corr = 0,
-                         seed = NULL) {
+                         seed = NULL,
+                         residual = c("self", "hgb"),
+                         shrinkage = "auto",
+                         hgb_max_iter = 200,
+                         hgb_learning_rate = 0.06,
+                         hgb_max_leaf_nodes = 31) {
   .kogumo_check_fit(object)
+  residual <- match.arg(residual)
+  if (!identical(shrinkage, "auto") &&
+      !(is.numeric(shrinkage) && length(shrinkage) == 1L &&
+        is.finite(shrinkage) && shrinkage >= 0 && shrinkage <= 1)) {
+    stop("shrinkage must be \"auto\" or a number in [0, 1]")
+  }
   xy <- .kogumo_resolve_xy(object, data, y)
   .kogumo_with_seed(seed, function() {
     fold_ids <- .kogumo_fold_ids(nrow(xy$x), folds, blocked)
@@ -723,27 +751,55 @@ kogumo_boost <- function(object, data = NULL, y = NULL, folds = 5,
                                     object$weights_path, fold_ids)
     base_oof <- base_q[, 50L]
     residuals <- xy$y - base_oof
-    resid_q <- .kogumo_oof_quantiles(xy$x, residuals, object$tier,
-                                     object$num_estimators,
-                                     object$weights_path, fold_ids)
-    resid_oof <- resid_q[, 50L]
+    resid_oof <- if (residual == "hgb") {
+      out <- numeric(nrow(xy$x))
+      for (k in sort(unique(fold_ids))) {
+        held <- fold_ids == k
+        fold_fit <- kogumo_hgb(
+          xy$x[!held, , drop = FALSE], residuals[!held],
+          max_iter = hgb_max_iter,
+          learning_rate = hgb_learning_rate,
+          max_leaf_nodes = hgb_max_leaf_nodes)
+        out[held] <- predict(fold_fit,
+                             new_data = xy$x[held, , drop = FALSE])
+      }
+      out
+    } else {
+      resid_q <- .kogumo_oof_quantiles(xy$x, residuals, object$tier,
+                                       object$num_estimators,
+                                       object$weights_path, fold_ids)
+      resid_q[, 50L]
+    }
     gate <- kogumo_boost_gate(base_oof, resid_oof, xy$y,
                               min_corr = min_corr)
     shrink <- kogumo_boost_shrinkage(base_oof, resid_oof, xy$y)
-    active <- isTRUE(gate$boost) && shrink$lr > 0
+    chosen <- if (identical(shrinkage, "auto")) {
+      shrink$lr
+    } else {
+      as.numeric(shrinkage)
+    }
+    oof_rmse_chosen <- .kogumo_rmse(base_oof + chosen * resid_oof,
+                                    xy$y)
+    active <- isTRUE(gate$boost) && chosen > 0
     residual_fit <- if (active) {
-      kogumo_use(xy$x, residuals, tier = object$tier,
-                 num_estimators = object$num_estimators,
-                 weights_path = object$weights_path)
+      if (residual == "hgb") {
+        kogumo_hgb(xy$x, residuals, max_iter = hgb_max_iter,
+                   learning_rate = hgb_learning_rate,
+                   max_leaf_nodes = hgb_max_leaf_nodes)
+      } else {
+        kogumo_use(xy$x, residuals, tier = object$tier,
+                   num_estimators = object$num_estimators,
+                   weights_path = object$weights_path)
+      }
     }
     structure(
       list(base = object, fit = object,
-           residual_fit = residual_fit,
+           residual_fit = residual_fit, residual = residual,
            gate = gate, resid_corr = gate$resid_corr,
-           shrinkage = shrink$lr, shrinkage_detail = shrink,
+           shrinkage = chosen, shrinkage_detail = shrink,
            active = active,
            base_oof_rmse = shrink$base_rmse,
-           oof_rmse = if (active) shrink$oof_rmse else shrink$base_rmse,
+           oof_rmse = if (active) oof_rmse_chosen else shrink$base_rmse,
            fold = fold_ids, blocked = isTRUE(blocked)),
       class = "kogumo_boost"
     )
@@ -776,8 +832,12 @@ predict.kogumo_boost <- function(object, new_data,
   }
   design <- .kogumo_new_data_matrix(object$base, new_data)
   resid_data <- if (!is.null(design)) design else new_data
-  resid_pred <- predict(object$residual_fit, new_data = resid_data,
-                        type = "median")
+  resid_pred <- if (inherits(object$residual_fit, "kogumo_hgb")) {
+    predict(object$residual_fit, new_data = resid_data)
+  } else {
+    predict(object$residual_fit, new_data = resid_data,
+            type = "median")
+  }
   base_pred + object$shrinkage * resid_pred
 }
 
