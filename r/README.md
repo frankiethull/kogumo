@@ -66,6 +66,10 @@ remotes::install_local("kogumo/r")
 Requires the torch and safetensors R packages. First use of torch
 downloads libtorch via `torch::install_torch()`.
 
+For agents: this package bundles a usage skill for agent harnesses.
+Run `kogumo_install_skills()` once in your project to copy it into
+`./.agents/skills/`; `kogumo_skills_path()` locates the bundled copy.
+
 ## Example
 
 ```r
@@ -222,6 +226,7 @@ Suggests only); the frames stay the source of truth.
 | calibration report | `calibration_report()` | `kogumo_calibration()` |
 | explainability adapters | `shap_predict_fn()`, sklearn inspection | `kogumo_dalex()`, `kogumo_iml()` (Suggests) |
 | explainability plots | `plot_importance()`, `plot_pdp()`, `plot_ale()`, `plot_calibration()`, `plot_explanation()`, `plot_context_influence()` (plotnine, viz extra) | `plot()` methods on result classes (ggplot2, Suggests) |
+| bundled agent skill | `install_skills()`, `skills_path()` | `kogumo_install_skills()`, `kogumo_skills_path()` |
 
 Quantile column arguments are 1-based here (`lower = 10, upper = 90`
 for p10/p90) and 0-based in Python (`lower=9, upper=89`); defaults

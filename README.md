@@ -150,6 +150,30 @@ ship as vignettes: `vignette("extensions", package = "kogumo")`,
 `vignette("finetune-distill", package = "kogumo")`, and
 `vignette("explainability", package = "kogumo")`.
 
+## For agents
+
+This repo ships a usage-facing agent skill,
+[`.agents/skills/kogumo-regression/`](.agents/skills/kogumo-regression/SKILL.md),
+that teaches an agent harness how to solve regression problems with
+kogumo: tier choice, context semantics, honest evaluation, conformal
+intervals, ensembling, gated boosting, fine-tuning limits, and
+explainability. The same skill ships inside both installed
+packages, version-matched to the API. Install it into your project
+once and your harness knows how to use kogumo:
+
+```python
+import kogumo
+kogumo.install_skills()   # copies into ./.agents/skills/
+```
+
+```r
+kogumo::kogumo_install_skills()   # copies into ./.agents/skills/
+```
+
+Maintainer rules for agents working in this repo live in
+[AGENTS.md](AGENTS.md). One general standard only: root `AGENTS.md`
+plus `.agents/skills/`, no vendor adapter files.
+
 ## Python and R parity
 
 | feature | Python | R |
@@ -173,6 +197,7 @@ ship as vignettes: `vignette("extensions", package = "kogumo")`,
 | calibration report | `calibration_report()` | `kogumo_calibration()` |
 | explainability adapters | `shap_predict_fn()`, sklearn inspection | `kogumo_dalex()`, `kogumo_iml()` (Suggests) |
 | explainability plots | `plot_importance()`, `plot_pdp()`, `plot_ale()`, `plot_calibration()`, `plot_explanation()`, `plot_context_influence()` (plotnine, viz extra) | `plot()` methods on result classes (ggplot2, Suggests) |
+| bundled agent skill | `install_skills()`, `skills_path()` | `kogumo_install_skills()`, `kogumo_skills_path()` |
 
 One indexing difference to know: quantile column arguments are
 0-based in Python (`lower=9, upper=89` for p10/p90) and 1-based in R

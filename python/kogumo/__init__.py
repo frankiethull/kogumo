@@ -20,6 +20,7 @@ from kogumo.model import (NanoKumoTabular, build_regressor, pinball_loss,
 from kogumo.sklearn_api import KogumoRegressor
 from kogumo.sklearn_extensions import (CaruanaEnsemble, ConformalRegressor,
                                        ResidualBoostingRegressor)
+from kogumo.skills import install_skills, skills_path
 
 __all__ = ["DEFAULT_CONFIG", "HF_REPOS", "MODEL_KWARGS_NANO", "NUM_QUANTILES", "TIERS",
            "count_params", "NanoKumoTabular", "build_regressor", "pinball_loss", "finetune",
@@ -36,4 +37,5 @@ __all__ = ["DEFAULT_CONFIG", "HF_REPOS", "MODEL_KWARGS_NANO", "NUM_QUANTILES", "
            "calibration_report", "CalibrationReport", "shap_predict_fn",
            "plot_importance", "plot_pdp", "plot_ale",
            "plot_calibration", "plot_explanation",
-           "plot_context_influence"]
+           "plot_context_influence",
+           "install_skills", "skills_path"]
