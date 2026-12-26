@@ -66,6 +66,17 @@ kogumo_lora_linear <- torch::nn_module(
     self$base(x) + self$scale * torch::torch_matmul(
       torch::torch_matmul(x, self$lora_A$t()), self$lora_B$t())
   },
+  # Direct readers (attention slices qkv_lin$weight) must see the
+  # merged weight, base plus LoRA delta, not the frozen base.
+  active = list(
+    weight = function() {
+      self$base$weight +
+        self$scale * torch::torch_matmul(self$lora_B, self$lora_A)
+    },
+    bias = function() self$base$bias,
+    in_features = function() self$base$in_features,
+    out_features = function() self$base$out_features
+  ),
   merge = function() {
     torch::with_no_grad({
       delta <- self$scale * torch::torch_matmul(self$lora_B, self$lora_A)
@@ -284,7 +295,8 @@ kogumo_lora_linear <- torch::nn_module(
   invisible(as.numeric(loss$detach()$cpu()))
 }
 
-# Validation RMSE through the ordinary predict path: context is the
+# Validation RMSE and pinball through the ordinary predict path:
+# context is the
 # full training pool, query is the validation split. The validation
 # recipe is fit once on the training pool and reused for every
 # evaluation. Python refits its recipe inside each evaluation call
@@ -295,8 +307,8 @@ kogumo_lora_linear <- torch::nn_module(
 # lottery the initial weights often win. A fixed validation recipe
 # keeps best-val selection meaningful; training batches still refit
 # their 1-estimator recipe per batch, as in Python.
-.kogumo_val_rmse <- function(object, x_train, y_train, x_val, y_val,
-                             val_recipe) {
+.kogumo_val_metrics <- function(object, x_train, y_train, x_val, y_val,
+                                val_recipe) {
   val_object <- object
   val_object$terms <- NULL
   val_object$x_context <- x_train
@@ -305,8 +317,19 @@ kogumo_lora_linear <- torch::nn_module(
   val_object$num_estimators <- length(val_recipe$estimators)
   val_object$recipe <- val_recipe
   object$model$eval()
-  pred <- predict(val_object, new_data = x_val, type = "numeric")
-  sqrt(mean((pred - y_val)^2))
+  quantiles <- predict(val_object, new_data = x_val, type = "quantile")
+  levels <- seq(0.01, 0.99, by = 0.01)
+  diff <- y_val - quantiles
+  pinball <- mean(pmax(sweep(diff, 2L, levels, `*`),
+                       sweep(diff, 2L, levels - 1, `*`)))
+  list(rmse = sqrt(mean((rowMeans(quantiles) - y_val)^2)),
+       pinball = pinball)
+}
+
+.kogumo_val_rmse <- function(object, x_train, y_train, x_val, y_val,
+                             val_recipe) {
+  .kogumo_val_metrics(object, x_train, y_train, x_val, y_val,
+                      val_recipe)$rmse
 }
 
 #' Fine-tune a kogumo model on one labeled dataset
@@ -318,7 +341,9 @@ kogumo_lora_linear <- torch::nn_module(
 #' model's own inference recipe (1 estimator per batch, refit on the
 #' sampled context) with pinball loss over the 99 quantile levels in
 #' transformed target space. The weights with the best validation
-#' RMSE are restored at the end, so the result is never worse on the
+#' metric (`val_metric`, pinball by default; RMSE selection can
+#' improve point error while quantile quality worsens) are restored
+#' at the end, so the result is never worse on the
 #' validation split than the starting checkpoint. Weights are updated
 #' in place in the model's module; the returned object carries the
 #' fine-tuning data as its context, a recipe refit on that data, and
@@ -330,21 +355,25 @@ kogumo_lora_linear <- torch::nn_module(
 #'   object's stored context, so formula-fitted objects work as-is.
 #' @param y Numeric response vector. Defaults to the stored context
 #'   response.
-#' @param epochs Number of epochs. Validation RMSE is recorded before
+#' @param epochs Number of epochs. Validation metrics are recorded before
 #'   training and after each epoch, so the history has `epochs + 1`
 #'   entries.
 #' @param iters_per_epoch Optimizer steps per epoch on labeled
 #'   batches.
-#' @param lr AdamW learning rate. The default mirrors full
-#'   fine-tuning of a pretrained model; LoRA usually wants a higher
-#'   rate, for example `1e-3`.
+#' @param lr AdamW learning rate. Default `1e-5` for single-table
+#'   fine-tuning, raised from `1e-6` after package experiments showed
+#'   `1e-6` is far too gentle to move the checkpoint. Strong-dose
+#'   single-table tuning is untested and can hurt; the validated
+#'   strong dose (`lr = 1e-4`, 450 steps) is for many-table diet
+#'   training, see `kogumo_diet()`. LoRA usually wants a higher rate,
+#'   for example `1e-3`.
 #' @param train_size Rows resampled per iteration, capped by the
 #'   training pool size.
 #' @param context_frac Fraction of each sampled batch used as context;
 #'   the rest is the query set the loss is computed on.
 #' @param val_frac Fraction of rows held out for validation-based
 #'   checkpoint selection.
-#' @param val_estimators Estimators used for each validation RMSE
+#' @param val_estimators Estimators used for each validation metric
 #'   evaluation through the predict path. The validation recipe is
 #'   fit once on the training pool and reused every epoch, so epoch
 #'   metrics are comparable.
@@ -364,6 +393,9 @@ kogumo_lora_linear <- torch::nn_module(
 #'   `lora_alpha / lora_rank`.
 #' @param loss_type `"pinball"` over all 99 quantile levels, or
 #'   `"mse"` on the quantile mean.
+#' @param val_metric Validation metric for checkpoint selection:
+#'   `"pinball"` (default) or `"rmse"`. Both are recorded in the
+#'   history either way.
 #' @param teacher Optional `kogumo_fit` object, typically a larger
 #'   tier, used as a frozen distillation teacher. The teacher is
 #'   evaluated on the same sampled batches under the same batch
@@ -380,19 +412,21 @@ kogumo_lora_linear <- torch::nn_module(
 #'   Defaults to `iters_per_epoch`.
 #' @return The updated `kogumo_fit` object, with fine-tuned weights,
 #'   refreshed context and recipe, and `finetune_history`, a list with
-#'   per-epoch `val_rmse` (including the pre-training value),
-#'   `best_val_rmse`, and the `config` used.
+#'   per-epoch `val_rmse` and `val_pinball` (including pre-training
+#'   values), the selected `val_metric` and its best value, and the
+#'   `config` used.
 #' @importFrom stats predict
 #' @export
 kogumo_finetune <- function(object, x = NULL, y = NULL,
                             epochs = 75, iters_per_epoch = 10,
-                            lr = 1e-6, train_size = 10000,
+                            lr = 1e-5, train_size = 10000,
                             context_frac = 0.8, val_frac = 0.2,
                             val_estimators = 4,
                             freeze = c("none", "head", "icl", "lora"),
                             weight_decay = 0, seed = 0,
                             lora_rank = 4, lora_alpha = 8,
                             loss_type = c("pinball", "mse"),
+                            val_metric = c("pinball", "rmse"),
                             teacher = NULL, distill_alpha = 1,
                             x_unlabeled = NULL,
                             unlabeled_iters_per_epoch = NULL) {
@@ -401,6 +435,7 @@ kogumo_finetune <- function(object, x = NULL, y = NULL,
   }
   freeze <- match.arg(freeze)
   loss_type <- match.arg(loss_type)
+  val_metric <- match.arg(val_metric)
   if (!is.null(x_unlabeled) && is.null(teacher)) {
     stop("x_unlabeled requires a distillation teacher")
   }
@@ -542,9 +577,12 @@ kogumo_finetune <- function(object, x = NULL, y = NULL,
                                 dtype = torch::torch_float())
 
   val_recipe <- .kogumo_recipe_fit(x_train, y_train, val_estimators)
-  best <- .kogumo_val_rmse(object, x_train, y_train, x_val, y_val,
-                           val_recipe)
-  val_rmse <- best
+  initial <- .kogumo_val_metrics(object, x_train, y_train, x_val, y_val,
+                                 val_recipe)
+  best <- initial[[val_metric]]
+  best_metrics <- initial
+  val_rmse <- initial$rmse
+  val_pinball <- initial$pinball
   best_state <- .kogumo_snapshot_state(model)
 
   for (epoch in seq_len(epochs)) {
@@ -570,11 +608,13 @@ kogumo_finetune <- function(object, x = NULL, y = NULL,
           loss_type, distill_alpha, levels)
       }
     }
-    metric <- .kogumo_val_rmse(object, x_train, y_train, x_val, y_val,
-                               val_recipe)
-    val_rmse <- c(val_rmse, metric)
-    if (metric < best) {
-      best <- metric
+    metrics <- .kogumo_val_metrics(object, x_train, y_train, x_val,
+                                   y_val, val_recipe)
+    val_rmse <- c(val_rmse, metrics$rmse)
+    val_pinball <- c(val_pinball, metrics$pinball)
+    if (metrics[[val_metric]] < best) {
+      best <- metrics[[val_metric]]
+      best_metrics <- metrics
       best_state <- .kogumo_snapshot_state(model)
     }
     gc(verbose = FALSE)
@@ -605,7 +645,11 @@ kogumo_finetune <- function(object, x = NULL, y = NULL,
                                        object$num_estimators)
   updated$finetune_history <- list(
     val_rmse = val_rmse,
-    best_val_rmse = best,
+    val_pinball = val_pinball,
+    val_metric = val_metric,
+    best_val_metric = best,
+    best_val_rmse = best_metrics$rmse,
+    best_val_pinball = best_metrics$pinball,
     config = list(
       epochs = epochs,
       iters_per_epoch = iters_per_epoch,
@@ -620,6 +664,7 @@ kogumo_finetune <- function(object, x = NULL, y = NULL,
       lora_rank = lora_rank,
       lora_alpha = lora_alpha,
       loss_type = loss_type,
+      val_metric = val_metric,
       distill_alpha = distill_alpha,
       unlabeled_iters_per_epoch = unlabeled_iters_per_epoch,
       n = n,

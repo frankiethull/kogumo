@@ -10,7 +10,7 @@ kogumo_finetune(
   y = NULL,
   epochs = 75,
   iters_per_epoch = 10,
-  lr = 1e-06,
+  lr = 1e-05,
   train_size = 10000,
   context_frac = 0.8,
   val_frac = 0.2,
@@ -21,6 +21,7 @@ kogumo_finetune(
   lora_rank = 4,
   lora_alpha = 8,
   loss_type = c("pinball", "mse"),
+  val_metric = c("pinball", "rmse"),
   teacher = NULL,
   distill_alpha = 1,
   x_unlabeled = NULL,
@@ -37,16 +38,20 @@ object's stored context, so formula-fitted objects work as-is.}
 \item{y}{Numeric response vector. Defaults to the stored context
 response.}
 
-\item{epochs}{Number of epochs. Validation RMSE is recorded before
+\item{epochs}{Number of epochs. Validation metrics are recorded before
 training and after each epoch, so the history has \code{epochs + 1}
 entries.}
 
 \item{iters_per_epoch}{Optimizer steps per epoch on labeled
 batches.}
 
-\item{lr}{AdamW learning rate. The default mirrors full
-fine-tuning of a pretrained model; LoRA usually wants a higher
-rate, for example \code{1e-3}.}
+\item{lr}{AdamW learning rate. Default \code{1e-5} for single-table
+fine-tuning, raised from \code{1e-6} after package experiments showed
+\code{1e-6} is far too gentle to move the checkpoint. Strong-dose
+single-table tuning is untested and can hurt; the validated
+strong dose (\code{lr = 1e-4}, 450 steps) is for many-table diet
+training, see \code{kogumo_diet()}. LoRA usually wants a higher rate,
+for example \code{1e-3}.}
 
 \item{train_size}{Rows resampled per iteration, capped by the
 training pool size.}
@@ -57,7 +62,7 @@ the rest is the query set the loss is computed on.}
 \item{val_frac}{Fraction of rows held out for validation-based
 checkpoint selection.}
 
-\item{val_estimators}{Estimators used for each validation RMSE
+\item{val_estimators}{Estimators used for each validation metric
 evaluation through the predict path. The validation recipe is
 fit once on the training pool and reused every epoch, so epoch
 metrics are comparable.}
@@ -84,6 +89,10 @@ reproduces identical predictions.}
 \item{loss_type}{\code{"pinball"} over all 99 quantile levels, or
 \code{"mse"} on the quantile mean.}
 
+\item{val_metric}{Validation metric for checkpoint selection:
+\code{"pinball"} (default) or \code{"rmse"}. Both are recorded in the
+history either way.}
+
 \item{teacher}{Optional \code{kogumo_fit} object, typically a larger
 tier, used as a frozen distillation teacher. The teacher is
 evaluated on the same sampled batches under the same batch
@@ -105,8 +114,9 @@ Defaults to \code{iters_per_epoch}.}
 \value{
 The updated \code{kogumo_fit} object, with fine-tuned weights,
 refreshed context and recipe, and \code{finetune_history}, a list with
-per-epoch \code{val_rmse} (including the pre-training value),
-\code{best_val_rmse}, and the \code{config} used.
+per-epoch \code{val_rmse} and \code{val_pinball} (including pre-training
+values), the selected \code{val_metric} and its best value, and the
+\code{config} used.
 }
 \description{
 Per-dataset fine-tuning of a pretrained checkpoint, mirroring
@@ -116,7 +126,9 @@ repeatedly resampled from the rest, and training runs through the
 model's own inference recipe (1 estimator per batch, refit on the
 sampled context) with pinball loss over the 99 quantile levels in
 transformed target space. The weights with the best validation
-RMSE are restored at the end, so the result is never worse on the
+metric (\code{val_metric}, pinball by default; RMSE selection can
+improve point error while quantile quality worsens) are restored
+at the end, so the result is never worse on the
 validation split than the starting checkpoint. Weights are updated
 in place in the model's module; the returned object carries the
 fine-tuning data as its context, a recipe refit on that data, and
