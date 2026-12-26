@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Fine-tune a published Kogumo checkpoint on your own labeled dataset.
 
-Mirrors upstream TabArena fine-tuning defaults (lr=1e-6, 75 epochs x 10 iters,
-context_frac=0.8, val_frac=0.2) with best-validation checkpoint selection.
-For tiny datasets / small tiers, lr in [1e-6, 1e-5] and freeze="head" are
-the safe starting points; validation RMSE (returned in history) guards
-against overfitting. Requires network access for the checkpoint download.
+Package defaults: lr=1e-5, 75 epochs x 10 iters, context_frac=0.8,
+val_frac=0.2, checkpoint selection on validation pinball. The lr
+default was raised from 1e-6 after experiments showed 1e-6 barely
+moves the checkpoint; strong-dose single-table tuning is untested,
+so compare against the frozen checkpoint on held-out data. For many
+related tables, use diet_train instead (examples/diet.py). Requires network access for the checkpoint download.
 """
 import numpy as np
 import torch
@@ -26,10 +27,10 @@ X_fit, X_test = train_test_split(X_pool, test_size=0.25, random_state=0)
 model, hist = finetune(
     model,
     X_fit.drop(columns="target"), X_fit["target"],
-    epochs=20, iters_per_epoch=10, lr=3e-6, train_size=512,
+    epochs=20, iters_per_epoch=10, lr=1e-5, train_size=512,
     val_frac=0.2, freeze="none", seed=0,
 )
-print(f"best val RMSE during fine-tuning: {hist['best_val_rmse']:.2f}")
+print(f"best val pinball during fine-tuning: {hist['best_val_pinball']:.4f}")
 
 # Held-out read: zero-shot context = fine-tune pool, query = X_test.
 import sdm
