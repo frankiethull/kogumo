@@ -4,6 +4,41 @@ Python package changes, newest first. The R package records the
 same releases in `r/NEWS.md`; both packages version together in
 lockstep features, with independent version numbers.
 
+## 1.6.0
+
+* Add vendored hgb.cpp histogram gradient boosting as an opt-in
+  tree residual corrector: `ResidualBoostingRegressor(
+  residual_estimator="hgb")` in Python, `kogumo_boost(
+  residual = "hgb")` in R, behind the existing out-of-fold gate.
+  Default stays self-boosting. One clean-room C++17 header
+  (`cpp/hgb.hpp`, synced copies in both packages) is the whole
+  implementation: 255 value bins plus a missing bin, leaf-wise
+  growth, L2 regularization, shrinkage. No XGBoost, LightGBM, or
+  CatBoost dependency. `HGBRegressor` (Python) and `kogumo_hgb()`
+  (R) expose it directly with identical defaults (max_iter 200,
+  learning_rate 0.06, max_leaf_nodes 31); a shared fixture proves
+  cross-language predictions agree to <1e-9. On the census income
+  many-table testbed the gated tree corrector captured about six
+  times the pinball gain of self-boosting (held-state pinball
+  0.17350 to 0.1707 vs 0.17306); one gated round is the whole
+  effect, second-round residual predictions anti-correlate.
+  Squared loss only, numeric features only. The Python package now
+  ships a compiled extension: wheels are platform-specific and
+  source builds need a C++17 compiler. R gains `src/` with
+  portable Makevars (OpenMP where the toolchain ships it, serial
+  fallback on macOS) and a C++17 SystemRequirements.
+
+## 1.5.1
+
+* Publish the Python package to PyPI: `pip install kogumo`. The
+  structured-data-models dependency now comes from PyPI
+  (`>=0.4,<0.5`, tested against 0.4.0) instead of a pinned git
+  commit, which PyPI rejects in uploaded metadata. Releases go out
+  through GitHub Actions trusted publishing on a `v*` tag, no API
+  token. Package metadata gains readme, authors, project urls, and
+  classifiers. R is unchanged apart from the version bump and the
+  bundled skill now leading with `pip install kogumo`.
+
 ## 1.5.0
 
 * Add stage-3 diet training for a family of related tables that

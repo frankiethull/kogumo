@@ -144,6 +144,18 @@ print(f"boost shrinkage: {boosted.shrinkage_:.2f}, OOF RMSE "
       f"{boosted.base_oof_rmse_:.2f} -> {boosted.oof_rmse_:.2f}")
 print(f"boosted test RMSE {rmse(boosted.predict(X_test), y_test):.2f}")
 
+# Opt-in tree corrector: vendored hgb.cpp behind the same gate.
+boosted_hgb = ResidualBoostingRegressor(
+    estimator=make_kogumo(),
+    residual_estimator="hgb",
+    cv=KFold(n_splits=3, shuffle=True, random_state=0))
+boosted_hgb.use(X_dev, y_dev)
+print(f"hgb boost gate: boost={boosted_hgb.gate_.boost}, "
+      f"resid_corr={boosted_hgb.resid_corr_:.3f}, "
+      f"shrinkage={boosted_hgb.shrinkage_:.2f}")
+print(f"hgb boosted test RMSE "
+      f"{rmse(boosted_hgb.predict(X_test), y_test):.2f}")
+
 # -- low-level functional core --------------------------------------------
 # The wrappers above are built on these functions. Use them directly
 # when you already have honest OOF predictions or quantile matrices,

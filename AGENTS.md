@@ -113,6 +113,20 @@ the metarepo and the easiest thing to break.
   R) copy the bundled skill into a project's `.agents/skills/` only
   when a user or agent explicitly calls them.
 
+## Vendored C++ core
+
+- Canonical source: `cpp/hgb.hpp` (histogram gradient boosting
+  residual corrector). Committed copies ship inside both packages
+  (`python/kogumo/hgb.hpp`, `r/src/hgb.hpp`) for subdirectory
+  installs, same mechanism as the skill copies. Edit only the
+  canonical file, run `python3 scripts/sync_hgb.py`, commit the
+  refreshed copies; `--check` must pass. Cross-language parity is
+  proven by the shared fixture in `python/tests/fixtures/` and
+  `r/tests/testthat/fixtures/` (tolerance <1e-9), not assumed.
+- No heavy boosting dependency (XGBoost, LightGBM, CatBoost) and
+  no pybind11/Rcpp: Python binds via the C API, R via `.Call`.
+  Portable flags only, never `-march=native` in packaged builds.
+
 ## Python
 
 - scikit-learn estimators stay clone and cross-validation safe:

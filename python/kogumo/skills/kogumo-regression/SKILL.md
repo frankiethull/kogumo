@@ -128,11 +128,10 @@ upper = 90`), and point prediction defaults differ. Python
 returns the mean over quantiles; ask for `type = "median"` to match
 Python. State which point prediction you report.
 
-Install, if the package is missing. Python, from the repository
-(not yet on PyPI):
+Install, if the package is missing. Python, from PyPI:
 
 ```bash
-pip install "kogumo @ git+https://github.com/frankiethull/kogumo.git#subdirectory=python"
+pip install kogumo
 ```
 
 CPU-only users should install the CPU build of torch first to avoid
@@ -231,7 +230,14 @@ evidence that it helped on your split.
    that boosting is expected to help, with shrinkage applied. When
    the gate refuses, read `gate_` (Python) or the print verdict (R)
    and accept the refusal. Boosting past a closed gate on temporal
-   data is how leak-chasing starts.
+   data is how leak-chasing starts. Default corrector is kogumo
+   itself; `residual_estimator="hgb"` (Python) or
+   `residual = "hgb"` (R) swaps in the vendored histogram gradient
+   boosting tree corrector, which captured about six times the
+   pinball gain of self-boosting on the census income many-table
+   testbed (held-state pinball 0.17350 to 0.1707 vs 0.17306).
+   Opt-in, because the model becomes kogumo plus trees. One gated
+   round is the whole effect; do not iterate rounds.
 4. **Fine-tune or distill.** Only for repeated related tables, a
    stable domain shift, or compressing a larger tier into a smaller
    one with a teacher. On a single dataset, fine-tuning gains are

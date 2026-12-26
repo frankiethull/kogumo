@@ -30,7 +30,13 @@ Kumo weights are not redistributed.
 
 ## Install
 
-Not yet on PyPI. Install from this repository (the Python package lives
+Install from PyPI:
+
+```bash
+pip install kogumo
+```
+
+Or from source, straight from the repository (the Python package lives
 in the `python/` subfolder):
 
 ```bash
@@ -49,9 +55,8 @@ multi-GB CUDA stack that the unpinned torch dependency otherwise pulls:
 `pip install torch --index-url https://download.pytorch.org/whl/cpu`,
 then run the install command above.
 
-Building needs setuptools>=70 for the pinned structured-data-models
-dependency. `pip install kogumo` will work once the package is published
-to PyPI; it is not published yet.
+Building from source needs setuptools>=77. The structured-data-models
+dependency comes from PyPI (`>=0.4,<0.5`).
 
 For agents: this package bundles a usage skill for agent harnesses.
 Run `kogumo.install_skills()` once in your project to copy it into
@@ -303,7 +308,13 @@ pred = ensemble.predict(X_test)
 # Gated residual boosting. The default residual estimator is a
 # clone of the base (kogumo boosting kogumo); the out-of-fold
 # residual correlation decides whether boosting happens at all.
+# residual_estimator="hgb" swaps in the vendored histogram
+# gradient boosting tree corrector (own C++ core, no XGBoost or
+# LightGBM dependency), which captured about six times the
+# pinball gain of self-boosting on the census income many-table
+# testbed. Opt-in: it makes the model kogumo plus trees.
 boosted = ResidualBoostingRegressor(cv=5)
+# boosted = ResidualBoostingRegressor(cv=5, residual_estimator="hgb")
 boosted.use(X_train, y_train)
 print(boosted.gate_.boost, boosted.resid_corr_, boosted.shrinkage_)
 pred = boosted.predict(X_test)   # base alone when the gate refuses
@@ -324,7 +335,13 @@ Boosting a tiny TFM with itself works on iid tables (measured OOF
 residual correlation +0.10 to +0.34) and fails on temporal regime
 data (correlation -0.34 in a temporal regime test). That is what the gate
 is for: positive residual correlation means boost, negative means
-refuse, and shrinkage picks how much. See `examples/extensions.py`
+refuse, and shrinkage picks how much. One gated round is the whole
+effect; second-round residual predictions anti-correlate on the
+testbeds measured, for self-boosting and the tree corrector alike.
+The tree corrector is squared-loss and numeric-only, a residual
+corrector rather than a general boosting replacement, and the
+package now ships a compiled extension (platform wheels; source
+builds need a C++17 compiler). See `examples/extensions.py`
 for a runnable version of everything above.
 
 ### Low-level functional core
@@ -431,6 +448,7 @@ Worked example: `examples/explainability.py`.
 | conformal core (CQR + Mondrian) | `conformal_cqr()`, `conformal_mondrian()` | `kogumo_conformal_cqr()`, `kogumo_conformal_mondrian()` |
 | Caruana core | `caruana()` | `kogumo_caruana()` |
 | boosting gate + shrinkage core | `boost_gate()`, `boost_shrinkage()` | `kogumo_boost_gate()`, `kogumo_boost_shrinkage()` |
+| tree residual corrector (vendored hgb.cpp, opt-in) | `ResidualBoostingRegressor(residual_estimator="hgb")`, `HGBRegressor` | `kogumo_boost(residual = "hgb")`, `kogumo_hgb()` |
 | save adapted weights | `save_checkpoint(model, path)` | `kogumo_save_weights(object, path)` |
 | permutation importance | `permutation_importance(scope="query"/"context"/"both")` | `kogumo_importance(scope = ...)` |
 | PDP / ALE | `partial_dependence()`, `ale()` | `kogumo_pdp()`, `kogumo_ale()` |
