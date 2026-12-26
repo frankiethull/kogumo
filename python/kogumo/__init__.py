@@ -13,6 +13,7 @@ from kogumo.extensions import (BoostGateResult, BoostShrinkageResult,
                                conformal_mondrian)
 from kogumo.diet import DIET_DEFAULTS, diet_train
 from kogumo.finetune import finetune
+from kogumo.hgb import HGBRegressor
 from kogumo.plots import (plot_ale, plot_calibration,
                           plot_context_influence, plot_explanation,
                           plot_importance, plot_pdp)
@@ -29,7 +30,7 @@ __all__ = ["DEFAULT_CONFIG", "HF_REPOS", "MODEL_KWARGS_NANO", "NUM_QUANTILES", "
            "save_checkpoint",
            "KogumoRegressor",
            "ConformalRegressor", "CaruanaEnsemble",
-           "ResidualBoostingRegressor",
+           "ResidualBoostingRegressor", "HGBRegressor",
            "conformal_cqr", "conformal_mondrian", "caruana",
            "boost_gate", "boost_shrinkage",
            "ConformalCQRResult", "ConformalMondrianResult", "CaruanaResult",
