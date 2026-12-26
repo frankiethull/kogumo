@@ -1,0 +1,53 @@
+name: Publish to PyPI
+
+# Trusted publishing (OIDC): no API token stored anywhere.
+# One-time setup on PyPI: add a pending trusted publisher with
+# project "kogumo", owner "frankiethull", repository "kogumo",
+# workflow "publish.yml", environment "pypi".
+# Then tag a release, e.g. v1.5.1, matching python/pyproject.toml.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check tag matches package version
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('python/pyproject.toml','rb'))['project']['version'])")
+          echo "tag ${GITHUB_REF_NAME}, package version ${version}"
+          test "${GITHUB_REF_NAME}" = "v${version}"
+      - name: Install CPU torch, then the package with test deps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "./python[test]"
+      - name: Run Python tests
+        working-directory: python
+        run: python -m pytest tests/ -q
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build wheel and sdist from python/
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build python --outdir dist
+          python -m twine check dist/*
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
