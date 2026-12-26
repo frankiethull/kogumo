@@ -816,10 +816,18 @@ class ResidualBoostingRegressor(RegressorMixin, BaseEstimator):
     estimator : estimator or None, default=None
         Base regressor. None uses ``KogumoRegressor()``. The param
         itself is never mutated; clones are fitted.
-    residual_estimator : estimator or None, default=None
+    residual_estimator : estimator, "hgb", or None, default=None
         Second-pass regressor for the residuals. None uses a clone
         of the base estimator (so the default boosts kogumo with
-        kogumo).
+        kogumo). "hgb" uses the vendored histogram gradient
+        boosting tree learner (:class:`kogumo.HGBRegressor`,
+        defaults max_iter=200, learning_rate=0.06,
+        max_leaf_nodes=31) as an external residual corrector; on
+        the census income many-table testbed it captured about six
+        times the pinball gain of self-boosting (held-state
+        pinball 0.17350 to 0.1707 vs 0.17306). Pass an
+        HGBRegressor instance to tune its hyperparameters. Either
+        way the out-of-fold gate decides whether boosting happens.
     cv : int or cross-validation splitter, default=5
         Folds for both out-of-fold passes. An int uses contiguous
         KFold splits without shuffling. For temporal data pass a
@@ -872,8 +880,11 @@ class ResidualBoostingRegressor(RegressorMixin, BaseEstimator):
 
     Measured behavior behind the gate: boosting a tiny TFM with
     itself works on iid tables (residual correlation +0.10 to +0.34)
-    and fails on temporal regime data (correlation -0.34 on SP15
-    power prices). The gate is the difference between the two.
+    and fails on temporal regime data (correlation -0.34 measured).
+    The gate is the difference between the two. One gated round is
+    the whole effect: a second round's out-of-fold residual
+    predictions anti-correlate on the testbeds measured, for both
+    self-boosting and the tree corrector.
 
     Examples
     --------
@@ -919,6 +930,15 @@ class ResidualBoostingRegressor(RegressorMixin, BaseEstimator):
         base_template = _resolve_estimator(self.estimator)
         if self.residual_estimator is None:
             residual_template = clone(base_template)
+        elif isinstance(self.residual_estimator, str):
+            if self.residual_estimator != "hgb":
+                raise ValueError(
+                    "residual_estimator string must be 'hgb', got "
+                    f"{self.residual_estimator!r}"
+                )
+            from kogumo.hgb import HGBRegressor
+
+            residual_template = HGBRegressor()
         else:
             residual_template = clone(self.residual_estimator)
 

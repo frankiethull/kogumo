@@ -1,0 +1,88 @@
+# Replacement for .github/workflows/publish.yml once the compiled
+# hgb.cpp extension ships. The nobu token cannot push workflow
+# files, so this lives outside workflows/ until Frank moves it:
+#   git mv .github/publish-cibuildwheel.yml .github/workflows/publish.yml
+name: Publish to PyPI
+
+# Trusted publishing (OIDC): no API token stored anywhere.
+# One-time setup on PyPI: pending trusted publisher with project
+# "kogumo", owner "frankiethull", repository "kogumo", workflow
+# "publish.yml", environment "pypi". Then tag a release, e.g.
+# v1.6.0, matching python/pyproject.toml.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check tag matches package version
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('python/pyproject.toml','rb'))['project']['version'])")
+          echo "tag ${GITHUB_REF_NAME}, package version ${version}"
+          test "${GITHUB_REF_NAME}" = "v${version}"
+      - name: Install CPU torch, then the package with test deps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "./python[test]"
+      - name: Run Python tests
+        working-directory: python
+        run: python -m pytest tests/ -q
+
+  build_wheels:
+    name: Wheels on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pypa/cibuildwheel@v2.21
+        with:
+          package-dir: python
+          output-dir: wheelhouse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.os }}
+          path: ./wheelhouse/*.whl
+
+  build_sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build sdist from python/
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build --sdist python --outdir dist
+          python -m twine check dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+
+  publish:
+    needs: [test, build_wheels, build_sdist]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist

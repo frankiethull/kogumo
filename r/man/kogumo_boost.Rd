@@ -13,7 +13,12 @@ kogumo_boost(
   folds = 5,
   blocked = FALSE,
   min_corr = 0,
-  seed = NULL
+  seed = NULL,
+  residual = c("self", "hgb"),
+  shrinkage = "auto",
+  hgb_max_iter = 200,
+  hgb_learning_rate = 0.06,
+  hgb_max_leaf_nodes = 31
 )
 
 \method{predict}{kogumo_boost}(object, new_data, type = c("numeric", "median"), ...)
@@ -42,6 +47,25 @@ boost, passed to \code{kogumo_boost_gate()}.}
 \item{seed}{Optional seed for fold assignment and estimator
 randomization. The caller's RNG state is restored afterwards.}
 
+\item{residual}{Residual learner: \code{"self"} (default, kogumo
+boosting itself) or \code{"hgb"} (vendored histogram gradient
+boosting tree corrector, \code{kogumo_hgb()}). On the census income
+many-table testbed the tree corrector captured about six times
+the pinball gain of self-boosting (held-state pinball 0.17350
+to 0.1707 vs 0.17306); it is opt-in because it changes the
+model from a pure tabular foundation model to kogumo plus
+trees. The gate applies either way, and one gated round is the
+whole effect: second-round OOF residual predictions
+anti-correlate on the testbeds measured.}
+
+\item{shrinkage}{\code{"auto"} (default, chosen on OOF RMSE) or a
+fixed number in [0, 1]. A fixed shrinkage does not override
+a refusing gate. Mirrors Python.}
+
+\item{hgb_max_iter, hgb_learning_rate, hgb_max_leaf_nodes}{Tree
+corrector hyperparameters when \code{residual = "hgb"},
+defaults 200, 0.06, 31, mirroring Python \code{HGBRegressor}.}
+
 \item{new_data}{Data frame or matrix of query features, in the
 shape the base fit accepts.}
 
@@ -54,7 +78,7 @@ shape the base fit accepts.}
 \value{
 Object of class \code{kogumo_boost} with the \code{base} fit (also
 \code{fit}), \code{residual_fit} or \code{NULL}, the \code{gate} result,
-\code{resid_corr}, chosen \code{shrinkage}, \code{active}, and OOF RMSE
+\code{resid_corr}, chosen \code{shrinkage}, \code{active}, \code{residual}, and OOF RMSE
 before (\code{base_oof_rmse}) and after (\code{oof_rmse}) boosting. The
 predict method returns a numeric vector.
 }
@@ -66,7 +90,7 @@ predicting the base residuals (\code{y - .pred_median}), then
 OOF predictions. Boosting a tiny tabular foundation model with
 itself works on iid tables (OOF residual correlation +0.10 to
 +0.34 measured) and fails on temporal regime data (correlation
--0.34 on SP15 power prices); the gate is what separates the two,
+-0.34 measured); the gate is what separates the two,
 so a refusal is a result, not an error. When the gate passes
 and some shrinkage beats the base OOF RMSE, a residual fit is
 built on the full data with the OOF residuals as target and

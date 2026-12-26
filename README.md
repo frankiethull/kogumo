@@ -314,6 +314,7 @@ plus `.agents/skills/`, no vendor adapter files.
 | conformal core (CQR + Mondrian) | `conformal_cqr()`, `conformal_mondrian()` | `kogumo_conformal_cqr()`, `kogumo_conformal_mondrian()` |
 | Caruana core | `caruana()` | `kogumo_caruana()` |
 | boosting core (gate + shrinkage) | `boost_gate()`, `boost_shrinkage()` | `kogumo_boost_gate()`, `kogumo_boost_shrinkage()` |
+| tree residual corrector (vendored hgb.cpp, opt-in) | `ResidualBoostingRegressor(residual_estimator="hgb")`, `HGBRegressor` | `kogumo_boost(residual = "hgb")`, `kogumo_hgb()` |
 | save adapted weights | `save_checkpoint(model, path)` | `kogumo_save_weights(object, path)` |
 | permutation importance | `permutation_importance(scope="query"/"context"/"both")` | `kogumo_importance(scope = ...)` |
 | PDP / ALE | `partial_dependence()`, `ale()` | `kogumo_pdp()`, `kogumo_ale()` |

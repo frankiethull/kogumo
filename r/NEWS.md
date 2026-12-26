@@ -170,3 +170,29 @@
   difference under 1e-5 for every tier.
 * Native extensions: Caruana ensemble selection, gated residual
   boosting, CQR and Mondrian conformal calibration.
+
+# kogumo 0.7.0
+
+* Add vendored hgb.cpp histogram gradient boosting as an opt-in
+  tree residual corrector: `kogumo_boost(residual = "hgb")` in R,
+  `ResidualBoostingRegressor(residual_estimator="hgb")` in Python,
+  behind the existing out-of-fold gate. Default stays
+  self-boosting. One clean-room C++17 header (`cpp/hgb.hpp`,
+  synced copies in both packages) is the whole implementation:
+  255 value bins plus a missing bin, leaf-wise growth, L2
+  regularization, shrinkage. No XGBoost, LightGBM, or CatBoost
+  dependency, and no Rcpp: the binding is `.Call` over plain
+  lists, so fitted objects survive saveRDS. `kogumo_hgb()` (R)
+  and `HGBRegressor` (Python) expose it directly with identical
+  defaults (max_iter 200, learning_rate 0.06, max_leaf_nodes 31);
+  a shared fixture proves cross-language predictions agree to
+  <1e-9. `kogumo_boost()` also gains a `shrinkage` argument
+  mirroring Python. On the census income many-table testbed the
+  gated tree corrector captured about six times the pinball gain
+  of self-boosting (held-state pinball 0.17350 to 0.1707 vs
+  0.17306); one gated round is the whole effect. Squared loss
+  only, numeric features only. The package now compiles native
+  code: C++17 compiler required (SystemRequirements), portable
+  Makevars with OpenMP where available and a serial fallback on
+  macOS. Python ships a compiled extension with
+  platform-specific wheels.

@@ -108,7 +108,12 @@ ens <- kogumo_ensemble(
 kogumo_weights(ens)   # candidate, weight, count
 predict(ens, new_data = test, type = "quantile")
 
-# Gated residual boosting. The gate refuses when OOF residuals
+# Gated residual boosting. residual = "hgb" swaps the self-boost
+# corrector for the vendored histogram gradient boosting tree
+# corrector (own C++ core, no XGBoost or LightGBM dependency),
+# which captured about six times the pinball gain of self-boosting
+# on the census income many-table testbed. Opt-in: kogumo plus
+# trees. The gate refuses when OOF residuals
 # anti-correlate (temporal regime data); then predict() is the
 # base model alone and the refusal is the result.
 boosted <- model |> kogumo_boost(folds = 5, seed = 1)
@@ -336,6 +341,7 @@ Suggests only); the frames stay the source of truth.
 | conformal (CQR + Mondrian) | `conformal_cqr()`, `conformal_mondrian()` | `kogumo_conformal_cqr()`, `kogumo_conformal_mondrian()` |
 | Caruana ensemble selection | `caruana()` | `kogumo_caruana()` |
 | boosting gate + shrinkage | `boost_gate()`, `boost_shrinkage()` | `kogumo_boost_gate()`, `kogumo_boost_shrinkage()` |
+| tree residual corrector (vendored hgb.cpp, opt-in) | `ResidualBoostingRegressor(residual_estimator="hgb")`, `HGBRegressor` | `kogumo_boost(residual = "hgb")`, `kogumo_hgb()` |
 | readable conformal | `ConformalRegressor` | `kogumo_conformal()` |
 | readable ensemble | `CaruanaEnsemble` | `kogumo_ensemble()`, `kogumo_weights()` |
 | readable boosting | `ResidualBoostingRegressor` | `kogumo_boost()` |

@@ -502,7 +502,7 @@ def boost_gate(base_oof, resid_oof, y, min_corr=0.0):
 
     Measured behavior (Dec 2026): boosting a tiny TFM with itself
     works on iid tables (residual correlation +0.10 to +0.34) and
-    fails on temporal regime data (correlation -0.34 on SP15). The OOF
+    fails on temporal regime data (correlation -0.34 measured). The OOF
     residual correlation is the gate: positive means boost, negative
     means refuse. Always run this gate before boosting.
 

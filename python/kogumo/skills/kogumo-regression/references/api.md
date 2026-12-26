@@ -121,6 +121,7 @@ ens.predict_quantiles(X_test)
 boosted = ResidualBoostingRegressor(
     estimator=KogumoRegressor(tier="atto", random_state=0),
     cv=TimeSeriesSplit(n_splits=5),   # example: temporal data
+    # residual_estimator="hgb",      # opt-in tree corrector
 ).fit(X_train, y_train)
 boosted.gate_                # verdict: did the gate allow boosting?
 boosted.shrinkage_
@@ -136,6 +137,7 @@ kogumo_weights(ens)
 predict(ens, new_data = test, type = "median")
 
 boosted <- model |> kogumo_boost(folds = 5, blocked = FALSE)
+# boosted <- model |> kogumo_boost(folds = 5, residual = "hgb")
 boosted                      # print verdict explains refusal
 predict(boosted, new_data = test, type = "median")
 
@@ -145,7 +147,10 @@ oof <- kogumo_oof(y ~ ., data = train, tier = "atto",
 
 Low-level cores: `caruana`, `boost_gate`, `boost_shrinkage`
 (Python); `kogumo_caruana`, `kogumo_boost_gate`,
-`kogumo_boost_shrinkage` (R).
+`kogumo_boost_shrinkage` (R). Tree corrector directly:
+`HGBRegressor` (Python), `kogumo_hgb()` (R), identical defaults
+(max_iter 200, learning_rate 0.06, max_leaf_nodes 31), squared
+loss, numeric only.
 
 ## Fine-tuning and distillation
 
