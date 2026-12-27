@@ -1,0 +1,92 @@
+---
+title: "Classification: calibrated probabilities, sets, and gated boosting"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Classification: calibrated probabilities, sets, and gated boosting}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+Kogumo classification is the same shrunk Kumo Tabular Small
+backbone as regression with the upstream 10-class head: at most
+10 labels, binary is the K = 2 special case. Nano and atto
+classification checkpoints are in training, so this vignette runs
+on `kogumo_stub_backend()`, a deterministic centroid stand-in that
+exercises the whole helper surface. When the checkpoints land,
+swap the backend for `weights_path =` and every helper works
+unchanged. Stub numbers are wiring checks, not kogumo performance.
+
+```{r}
+library(kogumo)
+set.seed(0)
+centers <- matrix(rnorm(3 * 5, sd = 2), 3, 5)
+y <- sample.int(3, 1200, replace = TRUE)
+X <- centers[y, ] + matrix(rnorm(1200 * 5), 1200, 5)
+fit <- kogumo_classifier_use(X, y, backend = kogumo_stub_backend())
+proba <- predict(fit, X, type = "prob")
+head(proba)
+kogumo_classification_metrics(y, proba)
+```
+
+Log loss is the selection metric, Brier and ECE describe
+probability quality, AUC is ranking only. Accuracy on imbalanced
+data is a trap; do not select on it.
+
+## Calibrate before anything else
+
+```{r}
+calibrated <- kogumo_calibrate_classifier(fit, X, y)
+calibrated$calibrator$method
+calibrated$oof_metrics$raw$log_loss
+calibrated$oof_metrics$calibrated$log_loss
+```
+
+The calibrator is fit on out-of-fold probabilities, and the
+calibrated OOF metrics use per-fold calibrators, so they are not
+scored on their own fit rows.
+
+## Gated log-odds boosting
+
+```{r}
+boosted <- kogumo_boost_classifier(fit, X, y)
+boosted$gate
+```
+
+Binary uses one logistic hgb.cpp booster on the base log-odds;
+multiclass uses one booster per class, one-vs-rest, renormalized
+by softmax. The gate is cross-fitted OOF log loss: if no
+shrinkage beats the base, prediction is the base alone.
+
+## Conformal prediction sets
+
+```{r}
+conformal <- kogumo_conformal_classifier(fit, X, y, alpha = 0.1)
+sets <- kogumo_predict_sets(conformal, X)
+mean(sets[cbind(seq_along(y), y)])
+mean(rowSums(sets))
+```
+
+Coverage is marginal at 1 - alpha under exchangeability, not
+conditional on class or regime. Check per-class coverage before
+trusting sets for a rare class.
+
+## Thresholds need stated costs
+
+```{r}
+y_bin <- as.integer(y == 1) + 1L
+binary <- kogumo_calibrate_classifier(
+  kogumo_classifier_fit(X, y_bin, backend = kogumo_stub_backend()),
+  X, y_bin)
+kogumo_threshold_tune(y_bin, predict(binary, X, type = "prob"),
+                      criterion = "cost", cost_fp = 1, cost_fn = 5)
+```
+
+Fine-tuning, distillation, and stage-3 diet training have
+classification versions too: `kogumo_finetune_classifier()` and
+`kogumo_diet_classifier()`, cross-entropy loss with held-out
+log-loss selection. They need checkpoint weights, so they are
+shown in the help pages rather than run here.
