@@ -11,12 +11,17 @@ adapter files or directories. One general standard: this file plus
 ## What kogumo is
 
 A metarepo with two implementations of one package: tiny pretrained
-tabular foundation models for regression, 0.18M to 3.67M parameters,
-predicting 99 quantiles (levels 0.01 to 0.99) in a single in-context
-forward pass.
+tabular foundation models, 0.18M to 3.67M parameters. Regression tiers
+predict 99 quantiles (levels 0.01 to 0.99) in a single in-context
+forward pass. Classification uses the upstream 10-class head for 2 to
+10 labels, binary included as K = 2.
 
-- Regression only. There is no classification head; do not add one
-  casually or describe the package as if there were.
+- Classification is adapter-first until nano and atto classification
+  checkpoints publish. Local checkpoints and explicit probability
+  backends plug into the same helpers; the stub backend is wiring only
+  and its numbers are never performance evidence. Do not describe
+  classification checkpoint performance before a published checkpoint
+  and a benchmark run exist.
 - Pretrained. `use()` and `fit()` are the same operation: labeled
   rows become context for in-context learning, no parameters train.
   `use` is the honest verb and leads in docs; `fit` exists for
@@ -25,6 +30,10 @@ forward pass.
   (0.72M), femto (0.40M), atto (0.35M, distilled, sits between femto
   and zepto), zepto (0.18M, distilled). Checkpoint repos are
   `Nanite-Labs/nanites-kogumo-<tier>-tabular` on Hugging Face.
+  Planned classification repos are separate placeholder names,
+  `Nanite-Labs/nanites-kogumo-nano-tabular-classification` and
+  `Nanite-Labs/nanites-kogumo-atto-tabular-classification`; do not
+  create them or wire a default download until checkpoints publish.
   Verify tier names, sizes, and ids against `python/kogumo/config.py`
   and `r/R/config.R` before writing them anywhere.
 - Code and weights are Apache-2.0. Weights were trained from scratch
@@ -41,10 +50,12 @@ forward pass.
   `README.md`. Pure R torch, no Python, no reticulate.
 - `README.md` at the root is the landing page: tier table, install
   and examples for both languages, parity table.
-- `.agents/skills/kogumo-regression/` is the usage-facing skill that
-  teaches an agent harness how to solve regression problems with
-  kogumo. It is a product surface, not maintainer documentation.
-  Maintainer procedures belong in this file, not in the skill.
+- `.agents/skills/kogumo-regression/` and
+  `.agents/skills/kogumo-classification/` are the usage-facing skills
+  that teach an agent harness how to solve regression and
+  classification problems with kogumo. They are product surfaces, not
+  maintainer documentation. Maintainer procedures belong in this file,
+  not in the skills.
 
 ## The parity rule
 
@@ -57,6 +68,7 @@ the metarepo and the easiest thing to break.
   root README parity table, and both subfolder READMEs.
 - Known intentional differences are documented, not hidden. Example:
   quantile column arguments are 0-based in Python and 1-based in R,
+  classification class codes are 0-based in Python and 1-based in R,
   and point prediction defaults differ (Python median, R `predict`
   type `"numeric"` is the mean over quantiles, `"median"` is q050).
   Do not silently "fix" a documented difference in one language.
@@ -93,11 +105,10 @@ the metarepo and the easiest thing to break.
 
 ## The skill and its copies
 
-- Canonical skill source: `.agents/skills/kogumo-regression/`. Edit
-  only there.
-- Committed generated copies ship inside both installed packages:
-  `python/kogumo/skills/kogumo-regression/` and
-  `r/inst/skills/kogumo-regression/`. Copies are committed because
+- Canonical skill sources: `.agents/skills/kogumo-regression/` and
+  `.agents/skills/kogumo-classification/`. Edit only there.
+- Committed generated copies ship inside both installed packages under
+  `python/kogumo/skills/` and `r/inst/skills/`. Copies are committed because
   subdirectory installs (`pip install` with `subdirectory=python`,
   `remotes::install_github(subdir = "r")`) build from the subfolder
   alone and cannot reach the repo root.
@@ -115,8 +126,9 @@ the metarepo and the easiest thing to break.
 
 ## Vendored C++ core
 
-- Canonical source: `cpp/hgb.hpp` (histogram gradient boosting
-  residual corrector). Committed copies ship inside both packages
+- Canonical source: `cpp/hgb.hpp` (histogram gradient boosting for
+  squared-loss regression correction and logistic classification
+  correction). Committed copies ship inside both packages
   (`python/kogumo/hgb.hpp`, `r/src/hgb.h`) for subdirectory
   installs, same mechanism as the skill copies. Edit only the
   canonical file, run `python3 scripts/sync_hgb.py`, commit the
