@@ -74,6 +74,21 @@ HF_REPOS = {
 DEFAULT_CONFIG = "micro"
 NUM_QUANTILES = 99  # q001..q099 == levels 0.01..0.99 (upstream: 999 @ 0.001..0.999)
 
+# Classification: same shrunk Kumo Tabular Small backbone, 10-class
+# head (upstream num_classes=10), binary is the K=2 special case.
+# Nano and atto classification checkpoints are in training; until
+# they land, the classification API runs against a local checkpoint
+# file or an injected backend (see kogumo.classification).
+MAX_CLASSES = 10
+CLS_TIERS = ("nano", "atto")
+# Planned separate Hugging Face repos for classification weights.
+# Placeholder names only: these repos are not created or downloadable
+# yet, and no default download is wired until checkpoints publish.
+HF_CLASSIFICATION_REPOS = {
+    tier: f"Nanite-Labs/nanites-kogumo-{tier}-tabular-classification"
+    for tier in CLS_TIERS
+}
+
 
 def count_params(config: str = DEFAULT_CONFIG, num_quantiles: int = NUM_QUANTILES) -> int:
     """Instantiate the regressor on meta-free CPU and count parameters."""
@@ -81,5 +96,16 @@ def count_params(config: str = DEFAULT_CONFIG, num_quantiles: int = NUM_QUANTILE
 
     model = _KumoTabular(
         num_classes=0, num_quantiles=num_quantiles, **MODEL_KWARGS_NANO[config]
+    )
+    return sum(p.numel() for p in model.parameters())
+
+
+def count_params_cls(config: str = "nano") -> int:
+    """Parameter count of the 10-class classification head variant."""
+    from sdm.models.kumo.tabular.model import _KumoTabular
+
+    model = _KumoTabular(
+        num_classes=MAX_CLASSES, num_quantiles=0,
+        **MODEL_KWARGS_NANO[config]
     )
     return sum(p.numel() for p in model.parameters())
