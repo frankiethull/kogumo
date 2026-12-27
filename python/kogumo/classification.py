@@ -3,15 +3,19 @@
 
 Kogumo classification is the same shrunk Kumo Tabular Small backbone
 as regression with the upstream 10-class head; binary is the K=2
-special case, not a separate design. Nano and atto classification
-checkpoints are in training, so this module is adapter-first:
+special case, not a separate design. Nano classification weights
+are published (``Nanite-Labs/nanites-kogumo-nano-tabular-
+classification``, pinned revision in ``kogumo.config``) and download
+by default; atto is still in training:
 
+* ``KogumoClassifier()`` downloads nano ``model.safetensors`` on
+  first use and caches it through huggingface_hub.
 * ``KogumoClassifier(checkpoint="...")`` loads a local classification
-  checkpoint through ``NanoKumoClassifier`` when one exists.
+  checkpoint (``.safetensors`` or ``.pt``) through
+  ``NanoKumoClassifier``; required for atto until it publishes.
 * ``KogumoClassifier(backend=...)`` accepts any object with
   ``predict_proba_context(X_context, y_codes, X_query) -> [n, K]``
-  probabilities (or a plain callable with that signature), so the
-  helpers below are usable and testable before the checkpoints land.
+  probabilities (or a plain callable with that signature).
 * ``StubClassifierBackend`` is a deterministic centroid-softmax
   stand-in for tests, examples, and API development. It is not a
   checkpoint and its numbers mean nothing.
@@ -43,7 +47,9 @@ from sklearn.base import BaseEstimator, ClassifierMixin, clone
 from sklearn.model_selection import StratifiedKFold
 from sklearn.utils.validation import check_is_fitted
 
-from kogumo.config import CLS_TIERS, HF_CLASSIFICATION_REPOS, MAX_CLASSES
+from kogumo.config import (CLS_TIERS, HF_CLASSIFICATION_REPOS,
+                           HF_CLASSIFICATION_REVISIONS, MAX_CLASSES,
+                           PUBLISHED_CLS_TIERS)
 from kogumo.hgb import HGBClassifier
 from kogumo.sklearn_api import _as_numeric_matrix
 
@@ -701,7 +707,35 @@ def balanced_context_indices(y, max_rows=None, random_state=0):
 # follow the sorted class codes 0..K-1 of the context labels. A plain
 # callable with that signature works too. The checkpoint backend is
 # NanoKumoClassifier; the stub backend keeps every helper testable
-# while nano/atto classification checkpoints finish training.
+# while atto classification weights finish training.
+
+
+
+def _reorder_class_columns(out, k):
+    """Return out.numerical columns in class-code order 0..k-1.
+
+    sdm's classification recipe shuffles category order per
+    estimator and labels output columns with the class code each
+    column holds (e.g. ('4', '0', '1', '2', '3')); the numeric
+    matrix alone is permuted. Ignoring the labels silently rotates
+    every multiclass probability. Regression quantile columns are
+    positional, classification columns are not.
+    """
+    import torch
+
+    from sdm import Stype
+
+    values = out.numerical.float()
+    labels = [int(c) for c in out.columns[Stype.numerical]]
+    if labels == list(range(k)):
+        return values
+    if sorted(labels) != list(range(k)):
+        raise ValueError(
+            f"classification output columns {labels} do not cover "
+            f"class codes 0..{k - 1}")
+    order = torch.tensor([labels.index(c) for c in range(k)],
+                         device=values.device)
+    return values.index_select(-1, order)
 
 
 class StubClassifierBackend:
@@ -709,8 +743,8 @@ class StubClassifierBackend:
 
     Standardizes features on the context, scores query rows by
     negative squared distance to per-class centroids, softmaxes.
-    For tests, examples, and wiring the helper surface before the
-    classification checkpoints land. Not a foundation model; do not
+    For tests, examples, and wiring the helper surface without a
+    checkpoint download. Not a foundation model; do not
     report its numbers as kogumo performance.
     """
 
@@ -761,9 +795,15 @@ class _CheckpointBackend:
             device = self.device or (
                 "cuda" if torch.cuda.is_available() else "cpu")
             self._device = device
-            self._model = NanoKumoClassifier(
-                config=self.tier, checkpoint=self.checkpoint,
-                device=device)
+            if self.checkpoint is not None:
+                self._model = NanoKumoClassifier(
+                    config=self.tier, checkpoint=self.checkpoint,
+                    device=device)
+            else:
+                # Published tier (nano): pinned safetensors download,
+                # cached by huggingface_hub after first use.
+                self._model = NanoKumoClassifier.from_pretrained(
+                    config=self.tier, device=device)
             self._model.eval()
         return self._model
 
@@ -799,7 +839,8 @@ class _CheckpointBackend:
             for start in range(0, len(X_query), 1024):
                 out = model.predict(
                     x_table(X_query[start:start + 1024]))
-                chunks.append(out.numerical.float().cpu().numpy())
+                chunks.append(_reorder_class_columns(
+                    out, int(np.max(y_codes)) + 1).cpu().numpy())
         if not chunks:
             k = int(np.max(y_codes)) + 1
             return np.empty((0, k))
@@ -810,16 +851,17 @@ def _resolve_backend(backend, tier, checkpoint, device,
                      num_estimators, random_state):
     if backend is not None:
         return backend
-    if checkpoint is not None:
+    if checkpoint is not None or tier in PUBLISHED_CLS_TIERS:
         return _CheckpointBackend(tier, checkpoint, device,
                                   num_estimators, random_state)
     planned = HF_CLASSIFICATION_REPOS.get(tier, "nano/atto")
     raise ValueError(
-        "no classification checkpoint is published yet (nano/atto "
-        f"are in training; planned repo {planned} is a placeholder, "
-        "not downloadable): pass checkpoint=<local file> or "
-        "backend=<object with predict_proba_context> "
-        "(StubClassifierBackend for wiring/tests)")
+        f"no published classification checkpoint for {tier!r} yet "
+        f"(atto is in training; planned repo {planned} is a "
+        "placeholder, not downloadable): pass checkpoint=<local "
+        "file> or backend=<object with predict_proba_context> "
+        "(StubClassifierBackend for wiring/tests), or use "
+        "tier='nano' for the published checkpoint")
 
 
 def _backend_proba(backend, X_context, y_codes, X_query):
@@ -846,11 +888,14 @@ class KogumoClassifier(ClassifierMixin, BaseEstimator):
     Parameters
     ----------
     tier : {"nano", "atto"}, default="nano"
-        Classification checkpoint tier. Nano and atto are the tiers
-        in training; other tiers have no classification checkpoint.
+        Classification checkpoint tier. Nano weights are published
+        and download by default; atto is in training and needs a
+        local ``checkpoint`` or ``backend``. Other tiers have no
+        classification checkpoint.
     checkpoint : str or None
-        Local classification checkpoint file. Required until the
-        checkpoints publish, unless ``backend`` is given.
+        Local classification checkpoint file (.safetensors or .pt).
+        Overrides the nano download; required for atto unless
+        ``backend`` is given.
     backend : object or callable or None
         Adapter with ``predict_proba_context``; see module docstring.
         ``StubClassifierBackend()`` for tests and examples.
@@ -1442,8 +1487,8 @@ def _resolve_torch_classifier(model):
     raise TypeError(
         "expected a NanoKumoClassifier or a fitted KogumoClassifier "
         "with a checkpoint backend; stub/callable backends have no "
-        "weights to fine-tune. This is the integration point for "
-        "the nano/atto classification checkpoints when they land.")
+        "weights to fine-tune. Use tier='nano' (published "
+        "checkpoint) or pass a local checkpoint.")
 
 
 def _cls_tables(X, codes, names, device):
@@ -1465,7 +1510,7 @@ def _cls_forward(model, X_ctx, codes_ctx, X_q, names, device, gen):
     x_q, _ = _cls_tables(X_q, None, names, device)
     out = model(x_context=x_ctx, y_context=y_ctx, x_query=x_q,
                 num_estimators=1, generator=gen)
-    return out.numerical.float()
+    return _reorder_class_columns(out, int(np.max(codes_ctx)) + 1)
 
 
 def _stratified_split(codes, val_frac, rng):

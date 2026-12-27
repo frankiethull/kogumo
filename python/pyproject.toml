@@ -28,6 +28,7 @@ dependencies = [
     "scikit-learn",
     "torch>=2.9",
     "huggingface_hub",
+    "safetensors",
     "structured-data-models>=0.4,<0.5",
 ]
 

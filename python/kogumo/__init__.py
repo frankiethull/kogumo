@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Kogumo: tiny tabular foundation models, regression and classification."""
 from kogumo.config import (CLS_TIERS, DEFAULT_CONFIG,
-                           HF_CLASSIFICATION_REPOS, HF_REPOS,
+                           HF_CLASSIFICATION_REPOS,
+                           HF_CLASSIFICATION_REVISIONS, HF_REPOS,
+                           PUBLISHED_CLS_TIERS,
                            MAX_CLASSES, MODEL_KWARGS_NANO,
                            NUM_QUANTILES, TIERS, count_params,
                            count_params_cls)
@@ -44,6 +46,7 @@ from kogumo.sklearn_extensions import (CaruanaEnsemble, ConformalRegressor,
 from kogumo.skills import install_skills, skills_path
 
 __all__ = ["DEFAULT_CONFIG", "HF_REPOS", "HF_CLASSIFICATION_REPOS",
+           "HF_CLASSIFICATION_REVISIONS", "PUBLISHED_CLS_TIERS",
            "MODEL_KWARGS_NANO", "NUM_QUANTILES", "TIERS",
            "MAX_CLASSES", "CLS_TIERS", "count_params", "count_params_cls",
            "NanoKumoTabular", "build_regressor", "pinball_loss", "finetune",

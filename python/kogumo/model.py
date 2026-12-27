@@ -17,9 +17,8 @@ quantiles (user decision):
 Classification uses the same backbone with the upstream 10-class
 head (num_classes=10, upstream model.py:166-167) in
 ``NanoKumoClassifier`` below; binary is the K=2 special case and the
-public API caps K at 10. Nano/atto classification checkpoints are in
-training, so the classifier wrapper is adapter-first: a local
-checkpoint file or an injected backend plugs in when they land.
+public API caps K at 10. Nano classification weights are published
+on Hugging Face and download by default; atto remains in training.
 """
 from __future__ import annotations
 
@@ -36,7 +35,8 @@ from sdm.models import ECOC, ICLModel
 from sdm.models.kumo.tabular.model import _KumoTabular
 from sdm.models.kumo.tabular.recipe import default_recipe as _upstream_recipe
 
-from kogumo.config import (DEFAULT_CONFIG, MAX_CLASSES,
+from kogumo.config import (DEFAULT_CONFIG, HF_CLASSIFICATION_REPOS,
+                           HF_CLASSIFICATION_REVISIONS, MAX_CLASSES,
                            MODEL_KWARGS_NANO, NUM_QUANTILES)
 
 QUANTILE_LEVELS = torch.linspace(0.01, 0.99, NUM_QUANTILES)
@@ -63,6 +63,46 @@ def build_regressor(
         dtype=dtype,
         **MODEL_KWARGS_NANO[config],
     )
+
+
+def _load_checkpoint_state(path: str):
+    """Load a .pt payload or .safetensors file into a state dict.
+
+    Returns ``(state, metadata)``. Safetensors metadata carries the
+    published config/task/num_classes strings; .pt payloads carry
+    them as top-level keys beside ``model``.
+    """
+    if str(path).endswith(".safetensors"):
+        from safetensors import safe_open
+        from safetensors.torch import load_file
+
+        with safe_open(path, framework="pt") as handle:
+            metadata = dict(handle.metadata() or {})
+        return load_file(path), metadata
+    ckpt = torch.load(path, map_location="cpu", weights_only=True)
+    if isinstance(ckpt, dict) and "model" in ckpt:
+        metadata = {k: ckpt[k] for k in ("config", "task", "num_classes")
+                    if k in ckpt}
+        return ckpt["model"], metadata
+    return ckpt, {}
+
+
+def _hf_download(repo_id: str, filename: str, revision: str | None = None,
+                 local_only: bool = False) -> str:
+    from huggingface_hub import hf_hub_download
+
+    # hub>=2.x renamed local_only -> local_files_only; be adaptive.
+    import inspect
+
+    kw: dict[str, Any] = {}
+    params = inspect.signature(hf_hub_download).parameters
+    if revision is not None:
+        kw["revision"] = revision
+    if "local_files_only" in params:
+        kw["local_files_only"] = local_only
+    elif "local_only" in params:
+        kw["local_only"] = local_only
+    return hf_hub_download(repo_id=repo_id, filename=filename, **kw)
 
 
 class NanoKumoTabular(ICLModel):
@@ -105,40 +145,30 @@ class NanoKumoTabular(ICLModel):
         filename: str = "model.pt",
         *,
         config: str | None = None,
+        revision: str | None = None,
         device: torch.device | str | None = None,
         local_only: bool = False,
     ) -> "NanoKumoTabular":
         """Load a published checkpoint from Hugging Face Hub.
 
-        Downloads ``filename`` from ``repo_id`` (cached by huggingface_hub),
-        infers the tier config from the checkpoint payload when ``config``
-        is not given, and returns an eval-mode model ready for
-        ``model(x_context=..., y_context=..., x_query=...)`` calls.
-        Planned release repos: see WHITEPAPER.md §11 (Kogumo project).
+        Downloads ``filename`` from ``repo_id`` (cached by
+        huggingface_hub), infers the tier config from checkpoint
+        metadata when ``config`` is not given, and returns an
+        eval-mode model. ``model.safetensors`` and ``model.pt`` are
+        both accepted.
         """
-        from huggingface_hub import hf_hub_download
-
-        # hub>=2.x renamed local_only -> local_files_only; be adaptive.
-        import inspect
-
-        kw = {}
-        params = inspect.signature(hf_hub_download).parameters
-        if "local_files_only" in params:
-            kw["local_files_only"] = local_only
-        elif "local_only" in params:
-            kw["local_only"] = local_only
-        path = hf_hub_download(repo_id=repo_id, filename=filename, **kw)
-        ckpt = torch.load(path, map_location="cpu", weights_only=True)
-        cfg = config or (ckpt.get("config") if isinstance(ckpt, dict) else None) or DEFAULT_CONFIG
+        path = _hf_download(repo_id, filename, revision, local_only)
+        _, metadata = _load_checkpoint_state(path)
+        cfg = config or metadata.get("config") or DEFAULT_CONFIG
         obj = cls(config=cfg, device=device)
         obj.load_checkpoint(path)
         obj.hf_repo_id = repo_id  # type: ignore[attr-defined]
         obj.hf_filename = filename  # type: ignore[attr-defined]
+        obj.hf_revision = revision  # type: ignore[attr-defined]
         return obj
 
     def load_checkpoint(self, path: str) -> None:
-        ckpt = torch.load(path, map_location="cpu", weights_only=True)
-        state = ckpt["model"] if isinstance(ckpt, dict) and "model" in ckpt else ckpt
+        state, _ = _load_checkpoint_state(path)
         state = {
             k.replace(".sdpa.query_scaling.", ".query_scaling."): v
             for k, v in state.items()
@@ -266,9 +296,46 @@ class NanoKumoClassifier(ICLModel):
             self.load_checkpoint(checkpoint)
         self.eval()
 
+    @classmethod
+    def from_pretrained(
+        cls,
+        repo_id: str | None = None,
+        filename: str = "model.safetensors",
+        *,
+        config: str = "nano",
+        revision: str | None = None,
+        device: torch.device | str | None = None,
+        local_only: bool = False,
+    ) -> "NanoKumoClassifier":
+        """Load published classification weights from Hugging Face.
+
+        Defaults to the nano classification repo at its pinned
+        revision, ``model.safetensors`` (exact float32 mirror of
+        ``model.pt``; both filenames load). Atto classification
+        weights are not published yet, so no default exists for it.
+        """
+        if repo_id is None:
+            repo_id = HF_CLASSIFICATION_REPOS[config]
+            if revision is None:
+                revision = HF_CLASSIFICATION_REVISIONS.get(config)
+            if revision is None:
+                raise ValueError(
+                    f"no published classification checkpoint for "
+                    f"{config!r} yet (planned repo {repo_id}); pass "
+                    "checkpoint=<local file> or wait for publication")
+        path = _hf_download(repo_id, filename, revision, local_only)
+        _, metadata = _load_checkpoint_state(path)
+        cfg = metadata.get("config") or config
+        num_classes = int(metadata.get("num_classes") or MAX_CLASSES)
+        obj = cls(config=cfg, num_classes=num_classes, device=device)
+        obj.load_checkpoint(path)
+        obj.hf_repo_id = repo_id  # type: ignore[attr-defined]
+        obj.hf_filename = filename  # type: ignore[attr-defined]
+        obj.hf_revision = revision  # type: ignore[attr-defined]
+        return obj
+
     def load_checkpoint(self, path: str) -> None:
-        ckpt = torch.load(path, map_location="cpu", weights_only=True)
-        state = ckpt["model"] if isinstance(ckpt, dict) and "model" in ckpt else ckpt
+        state, _ = _load_checkpoint_state(path)
         state = {
             k.replace(".sdpa.query_scaling.", ".query_scaling."): v
             for k, v in state.items()

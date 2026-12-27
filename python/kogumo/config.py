@@ -76,18 +76,22 @@ NUM_QUANTILES = 99  # q001..q099 == levels 0.01..0.99 (upstream: 999 @ 0.001..0.
 
 # Classification: same shrunk Kumo Tabular Small backbone, 10-class
 # head (upstream num_classes=10), binary is the K=2 special case.
-# Nano and atto classification checkpoints are in training; until
-# they land, the classification API runs against a local checkpoint
-# file or an injected backend (see kogumo.classification).
+# Nano classification weights are published and download by default;
+# atto is still in training and remains adapter-first (local
+# checkpoint or injected backend, see kogumo.classification).
 MAX_CLASSES = 10
 CLS_TIERS = ("nano", "atto")
-# Planned separate Hugging Face repos for classification weights.
-# Placeholder names only: these repos are not created or downloadable
-# yet, and no default download is wired until checkpoints publish.
+# Separate Hugging Face repos for classification weights. Nano is
+# live at the pinned revision below; atto is a placeholder name
+# only until its checkpoint publishes.
 HF_CLASSIFICATION_REPOS = {
     tier: f"Nanite-Labs/nanites-kogumo-{tier}-tabular-classification"
     for tier in CLS_TIERS
 }
+HF_CLASSIFICATION_REVISIONS = {
+    "nano": "f1d69d8a2162b9ded55a21c81706a005ace433a4",
+}
+PUBLISHED_CLS_TIERS = tuple(HF_CLASSIFICATION_REVISIONS)
 
 
 def count_params(config: str = DEFAULT_CONFIG, num_quantiles: int = NUM_QUANTILES) -> int:

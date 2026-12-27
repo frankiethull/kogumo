@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Classification helper tests: synthetic binary/multiclass, stub backend.
+"""Classification helper tests: synthetic binary/multiclass.
 
-No checkpoint download: StubClassifierBackend exercises the whole
-helper surface, and a random-init NanoKumoClassifier exercises the
-torch fine-tune/diet paths at tiny scale.
+StubClassifierBackend exercises the whole helper surface offline.
+Real nano checkpoint tests run only when KOGUMO_CLS_NANO_WEIGHTS
+points at a cached local model.safetensors, so CI never downloads.
 """
+import os
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -12,7 +14,8 @@ import pytest
 from kogumo import (
     CalibratedClassifier, CaruanaClassifier, ConformalClassifier,
     HGBClassifier, KogumoClassifier, LogOddsBoostingClassifier,
-    HF_CLASSIFICATION_REPOS, StubClassifierBackend, auc_ovr,
+    HF_CLASSIFICATION_REPOS, HF_CLASSIFICATION_REVISIONS,
+    PUBLISHED_CLS_TIERS, StubClassifierBackend, auc_ovr,
     balanced_context_indices,
     class_weights, classification_metrics, conformal_quantile,
     conformal_scores, conformal_sets, decision_curve,
@@ -67,17 +70,52 @@ def test_classifier_rejects_too_many_classes():
         stub().fit(X, y)
 
 
-def test_classification_hf_placeholder_names():
+def test_classification_hf_repos_and_published_tiers():
     assert HF_CLASSIFICATION_REPOS == {
         "nano": "Nanite-Labs/nanites-kogumo-nano-tabular-classification",
         "atto": "Nanite-Labs/nanites-kogumo-atto-tabular-classification",
     }
+    assert PUBLISHED_CLS_TIERS == ("nano",)
+    assert HF_CLASSIFICATION_REVISIONS["nano"] == \
+        "f1d69d8a2162b9ded55a21c81706a005ace433a4"
 
 
-def test_classifier_no_checkpoint_message():
+def test_classifier_atto_pending_message():
     X, y, _ = make(n=100, k=2)
-    with pytest.raises(ValueError, match="in training"):
-        KogumoClassifier().fit(X, y)
+    with pytest.raises(ValueError, match="atto is in training"):
+        KogumoClassifier(tier="atto").fit(X, y)
+
+
+def test_classifier_nano_default_resolves_published_backend():
+    # Resolution only: no download until predict loads the backend.
+    X, y, _ = make(n=100, k=2)
+    model = KogumoClassifier().fit(X, y)
+    assert model.backend_.tier == "nano"
+    assert model.backend_.checkpoint is None
+
+
+@pytest.mark.skipif(
+    not os.environ.get("KOGUMO_CLS_NANO_WEIGHTS"),
+    reason="set KOGUMO_CLS_NANO_WEIGHTS to cached nano safetensors")
+@pytest.mark.parametrize("k", [2, 5, 10])
+def test_real_nano_checkpoint_binary_multiclass(k):
+    # Cached local file only; never downloads in tests. Guards the
+    # sdm output-column permutation: probabilities must come back
+    # in class-code order, not recipe-shuffled order.
+    rng = np.random.default_rng(1)
+    centers = rng.normal(scale=3, size=(k, 6))
+    y = np.tile(np.arange(k), 60)
+    rng.shuffle(y)
+    X = centers[y] + rng.normal(scale=0.5, size=(len(y), 6))
+    n = k * 40
+    model = KogumoClassifier(
+        checkpoint=os.environ["KOGUMO_CLS_NANO_WEIGHTS"],
+        num_estimators=4, random_state=0).use(X[:n], y[:n])
+    proba = model.predict_proba(X[n:])
+    assert proba.shape == (len(y) - n, k)
+    assert np.allclose(proba.sum(axis=1), 1.0)
+    assert (model.predict(X[n:]) == y[n:]).mean() > 0.95
+    assert classification_metrics(y[n:], proba)["log_loss"] < 0.05
 
 
 def test_metrics_and_reliability():
