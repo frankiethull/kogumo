@@ -17,7 +17,11 @@ structure in residuals that the in-context model smooths over. It is
 opt-in: the default residual estimator stays kogumo itself, and the
 out-of-fold gate decides whether any correction is applied at all.
 
-Limits: squared loss only, numeric features only, no categorical
+``HGBClassifier`` is the binary logistic sibling (gradient p - y,
+hessian p(1-p), same histogram core); multiclass classification
+boosting fits one logistic booster per class, one-vs-rest log-odds
+corrections, in ``kogumo.classification``. Numeric features only, no
+categorical
 splits or monotonic constraints. This is a residual corrector, not a
 general gradient boosting replacement. NaN and infinite feature
 values go to a learned missing direction at each split; targets must
@@ -26,7 +30,7 @@ be finite.
 from __future__ import annotations
 
 import numpy as np
-from sklearn.base import BaseEstimator, RegressorMixin
+from sklearn.base import BaseEstimator, ClassifierMixin, RegressorMixin
 
 try:
     from kogumo import _hgb
@@ -98,9 +102,10 @@ class HGBRegressor(RegressorMixin, BaseEstimator):
             float(self.validation_fraction),
             int(self.n_iter_no_change),
             seed % (2**64),
+            int(getattr(self, "_loss_code", 0)),
         )
 
-    def fit(self, X, y):
+    def fit(self, X, y, sample_weight=None, init_offset=None):
         names = None
         if hasattr(X, "columns"):
             names = np.asarray([str(c) for c in X.columns], dtype=object)
@@ -114,7 +119,23 @@ class HGBRegressor(RegressorMixin, BaseEstimator):
             raise ValueError("X must have at least one row and one column")
         if not np.all(np.isfinite(y_arr)):
             raise ValueError("y must be finite for hgb residual boosting")
-        state = _hgb.fit(X_arr, y_arr, self._params_tuple())
+        weight_arr = None
+        if sample_weight is not None:
+            weight_arr = np.ascontiguousarray(
+                np.asarray(sample_weight, dtype=np.float64).ravel())
+            if weight_arr.shape[0] != X_arr.shape[0] or np.any(
+                    weight_arr < 0) or not np.all(np.isfinite(weight_arr)):
+                raise ValueError(
+                    "sample_weight must be finite, nonnegative, len(X)")
+        offset_arr = None
+        if init_offset is not None:
+            offset_arr = np.ascontiguousarray(
+                np.asarray(init_offset, dtype=np.float64).ravel())
+            if offset_arr.shape[0] != X_arr.shape[0] or not np.all(
+                    np.isfinite(offset_arr)):
+                raise ValueError("init_offset must be finite, len(X)")
+        state = _hgb.fit(X_arr, y_arr, self._params_tuple(),
+                         weight_arr, offset_arr)
         # Store as numpy arrays so the fitted model pickles cleanly.
         self.model_state_ = {
             "init": float(state["init"]),
@@ -165,3 +186,60 @@ class HGBRegressor(RegressorMixin, BaseEstimator):
             _hgb.predict(state, X_arr, self._params_tuple()),
             dtype=np.float64,
         )
+
+
+class HGBClassifier(ClassifierMixin, HGBRegressor):
+    """Binary logistic histogram gradient boosting (vendored hgb.cpp).
+
+    Same defaults and core as ``HGBRegressor``; the loss is logistic
+    (gradient p - y, hessian p(1-p) floored at 1e-6), the intercept
+    is the smoothed weighted log-odds of y, and ``predict`` returns
+    log-odds scores. ``fit(..., init_offset=base_log_odds)`` fits a
+    correction on top of a base model: the intercept is then 0 and
+    ``predict`` returns the correction alone, which is how gated
+    log-odds residual boosting uses it. Multiclass is one-vs-rest:
+    one ``HGBClassifier`` per class, see
+    ``kogumo.classification.LogOddsBoostingClassifier``. Mirrors R
+    ``kogumo_hgb_classifier()``.
+
+    Attributes
+    ----------
+    classes_ : ndarray of shape (2,)
+    n_trees_, n_features_in_ : as ``HGBRegressor``.
+    """
+
+    _loss_code = 1
+
+    def fit(self, X, y, sample_weight=None, init_offset=None):
+        y_arr = np.asarray(y).ravel()
+        classes = np.unique(y_arr)
+        if classes.shape[0] != 2:
+            raise ValueError(
+                "HGBClassifier is binary; got "
+                f"{classes.shape[0]} classes. Multiclass uses one "
+                "booster per class (one-vs-rest).")
+        self.classes_ = classes
+        binary = (y_arr == classes[1]).astype(np.float64)
+        return super().fit(X, binary, sample_weight=sample_weight,
+                           init_offset=init_offset)
+
+    def decision_function(self, X):
+        """Log-odds score (correction only when fit with init_offset)."""
+        return super().predict(X)
+
+    def predict_proba(self, X):
+        """Class probabilities, columns ordered as ``classes_``.
+
+        When fit with ``init_offset`` these are probabilities of
+        offset + correction only if the caller passed the full base
+        log-odds as the offset at fit time; for query rows the base
+        log-odds must be added by the caller (see
+        ``LogOddsBoostingClassifier``), so prefer that wrapper for
+        residual boosting.
+        """
+        score = self.decision_function(X)
+        p1 = 1.0 / (1.0 + np.exp(-np.clip(score, -35, 35)))
+        return np.column_stack([1.0 - p1, p1])
+
+    def predict(self, X):
+        return self.classes_[(self.decision_function(X) > 0).astype(int)]
