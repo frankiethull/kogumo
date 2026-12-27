@@ -517,6 +517,8 @@ class HistGradientBoosting {
                  std::vector<double>* pred_to_update = nullptr) const {
     const int n_train = static_cast<int>(grad.size());
     Tree tree;
+    tree.nodes.reserve(static_cast<std::size_t>(2) *
+                       params_.max_leaf_nodes);
     tree.nodes.emplace_back();
 
     std::vector<detail::LeafWork> leaves;
@@ -568,12 +570,19 @@ class HistGradientBoosting {
                            ? th[s.bin]
                            : std::numeric_limits<double>::infinity();
       node.missing_go_left = s.missing_go_left;
-      node.left = static_cast<int>(tree.nodes.size());
-      node.right = node.left + 1;
+      // Child indices in locals before emplace_back: growing the
+      // vector can reallocate it, which would leave the node
+      // reference dangling. Reading node.left after the emplaces
+      // was a heap-use-after-free that produced grossly wrong
+      // predictions on macOS arm64 (R-universe, R 0.7.1).
+      const int left_index = static_cast<int>(tree.nodes.size());
+      const int right_index = left_index + 1;
+      node.left = left_index;
+      node.right = right_index;
       tree.nodes.emplace_back();
       tree.nodes.emplace_back();
-      left.node_index = node.left;
-      right.node_index = node.right;
+      left.node_index = left_index;
+      right.node_index = right_index;
 
       // Build the smaller child's histogram directly, subtract for the
       // larger sibling.

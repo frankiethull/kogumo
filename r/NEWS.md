@@ -1,3 +1,16 @@
+# kogumo 0.7.2
+
+* Fix grossly wrong hgb predictions on macOS arm64 (R-release on
+  R-universe): `grow_tree` in the vendored `cpp/hgb.hpp` core read
+  child node indices through a reference that `emplace_back`
+  reallocation could invalidate, a heap-use-after-free confirmed
+  under AddressSanitizer on the parity fixture. Child indices now
+  live in locals and the node vector is reserved up front. The
+  synced Python copy carries the same fix; predictions on
+  platforms where the bug did not bite are unchanged (parity
+  fixture max diff 0 before and after on Linux). R version bump
+  only; Python stays 1.6.0 until the next joint release.
+
 # kogumo 0.7.1
 
 * Fix macOS compilation of the hgb binding: `src/hgb.cpp` now
