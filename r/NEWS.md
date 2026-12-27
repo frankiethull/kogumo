@@ -1,3 +1,10 @@
+# kogumo 0.7.1
+
+* Fix macOS compilation of the hgb binding: `src/hgb.cpp` now
+  includes the C++ headers before the R headers, because R.h
+  macro-defines `length` and that mangles libc++ standard headers
+  included after it. R only; no Python change, no API change.
+
 # kogumo 0.7.0
 
 * Add vendored hgb.cpp histogram gradient boosting as an opt-in
