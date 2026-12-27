@@ -47,13 +47,14 @@ kogumo = ["skills/**/*.md"]
 
 [tool.cibuildwheel]
 # Compiled hgb.cpp extension: wheels are platform-specific.
-# musllinux and win32 skipped (torch has no wheels for either to pair with).
+# musllinux, win32, and manylinux_i686 skipped (torch has no wheels for
+# any of them to pair with).
 # Linux image pinned to manylinux_2_28: current scipy and torch wheels are
 # manylinux_2_28, and the default manylinux2014 (glibc 2.17) test container
 # cannot use them, so pip falls back to the scipy sdist and its build fails.
 # Wheels come out tagged manylinux_2_28, matching torch's own floor.
 build = ["cp311-*", "cp312-*", "cp313-*"]
-skip = ["*-musllinux_*", "*-win32"]
+skip = ["*-musllinux_*", "*-win32", "*-manylinux_i686"]
 test-command = "python -c \"from kogumo.hgb import HGBRegressor; import numpy as np; X=np.random.default_rng(0).normal(size=(200,3)); y=X[:,0]*2; m=HGBRegressor(max_iter=10).fit(X,y); assert np.all(np.isfinite(m.predict(X)))\""
 
 [tool.cibuildwheel.linux]
