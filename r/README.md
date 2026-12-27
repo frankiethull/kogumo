@@ -3,7 +3,9 @@
 A suite of little Kumo tabular foundation models, in pure R.
 
 Six regression tiers, micro (3.67M) to zepto (0.18M), predicting 99
-quantiles in one in-context pass. Full translation to the
+quantiles in one in-context pass, plus classification helpers for 2 to
+10 labels through an adapter-first nano/atto checkpoint interface
+while those checkpoints are in training. Full translation to the
 [torch](https://torch.mlverse.org/) package for R, in the style of
 brulee's TabICL and TabPFN ports. **No Python. No reticulate.** Not at
 runtime, not as a fallback.
@@ -34,6 +36,11 @@ Complete and parity-tested against the Python implementation:
   boosting, and CQR and Mondrian conformal calibration. No hard
   tidymodels or tibble dependency; frames are tibbles when tibble
   is installed, data frames otherwise.
+- Classification helpers mirroring Python: calibrated probabilities,
+  APS/RAPS conformal sets, gated log-odds boosting, Caruana selection,
+  threshold and cost decisions, imbalance tools, explainability, and
+  cross-entropy fine-tuning or diet training. Checkpoints pending;
+  local weights or an explicit backend plug in when ready.
 
 Parity on a fixed fixture (64 context rows, 16 query rows, 7
 columns, with missing values), max absolute quantile difference
@@ -43,10 +50,13 @@ row embedding to 3.9e-6. The fixture and generator ship in
 inst/testdata and tools/make_parity_fixture.py; the test runs when
 KOGUMO_WEIGHTS_DIR points at converted safetensors checkpoints.
 
-Weights: safetensors files are published on Hugging Face for all
-six tiers (model.safetensors in each Nanite-Labs repo, converted
-from the Python model.pt checkpoints) and are downloaded and cached
-on first use. Pass weights_path only to use a local file instead.
+Regression weights: safetensors files are published on Hugging Face
+for all six tiers (model.safetensors in each Nanite-Labs repo,
+converted from the Python model.pt checkpoints) and are downloaded and
+cached on first use. Pass weights_path only to use a local file
+instead. Classification weights are not published yet; pass a local
+classification safetensors file through `weights_path=` or an explicit
+backend.
 
 ## Install
 
@@ -293,6 +303,62 @@ mirrors this as `diet_train()` and `KogumoRegressor.diet()`
 with identical defaults, plus a runnable synthetic smoke
 example at `python/examples/diet.py`.
 
+## Classification: 2 to 10 labels, checkpoints pending
+
+`kogumo_classifier_use()` and `kogumo_classifier_fit()` mirror the
+Python classifier: labeled rows become context, probabilities come back
+as an `[n, K]` matrix in `classes` order, binary is K = 2. Nano and
+atto classification checkpoints are still in training, so pass
+`weights_path=` for a local safetensors checkpoint or `backend=` for an
+explicit probability backend. With neither, fitting stops plainly.
+`kogumo_stub_backend()` is a deterministic wiring stand-in; its numbers
+are not kogumo performance.
+
+Planned classification checkpoint repos, separate from regression:
+`Nanite-Labs/nanites-kogumo-nano-tabular-classification` and
+`Nanite-Labs/nanites-kogumo-atto-tabular-classification`. These are
+placeholder names only while training finishes. The repos are not
+created or downloadable yet, and no default download is wired.
+
+```r
+model <- kogumo_classifier_use(
+  X_train, y_train, backend = kogumo_stub_backend())
+proba <- predict(model, X_test, type = "prob")
+labels <- predict(model, X_test, type = "class")
+top <- kogumo_predict_topk(model, X_test, k = 3)
+
+calibrated <- kogumo_calibrate_classifier(model, X_train, y_train)
+calibrated$oof_metrics
+kogumo_classification_metrics(y_test,
+                             predict(calibrated, X_test, type = "prob"))
+```
+
+Calibration methods are temperature, vector, and Dirichlet scaling for
+multiclass, Platt and isotonic one-vs-rest for binary, with
+`method = "auto"` selected by cross-fitted log loss. Calibrate before
+`kogumo_threshold_tune()`, `kogumo_decision_curve()`, or
+`kogumo_expected_cost_predict()`. Imbalance tools are `class_weight=`,
+`balanced_context=`, `kogumo_class_weights()`,
+`kogumo_prior_correction()`, and `kogumo_balanced_context()`.
+
+`kogumo_boost_classifier()` is gated by cross-fitted OOF log loss.
+Binary uses one logistic hgb.cpp booster with base log-odds as offset;
+multiclass uses one logistic booster per class, one-vs-rest,
+renormalized by softmax, not a joint softmax booster.
+`residual = "self"` swaps trees for kogumo context refits.
+`kogumo_ensemble_classifier()` is Caruana selection by OOF log loss or
+OvR AUC. `kogumo_conformal_classifier()` plus `kogumo_predict_sets()`
+return APS/RAPS sets; coverage is marginal, so report mean set size
+and per-class coverage with it.
+
+Training adapters are `kogumo_finetune_classifier()` (cross-entropy,
+optional teacher distillation, held-out log-loss selection) and
+`kogumo_diet_classifier()` (mixed donor context, held-table log-loss
+selection, optional soup). Explainability is
+`kogumo_importance_classifier()`, `kogumo_pdp_classifier()`, and
+`kogumo_plot_classification_calibration()`. Worked wiring example:
+`vignette("classification", package = "kogumo")`.
+
 ## Explainability
 
 Context models need their own interpretability: generic SHAP answers
@@ -354,11 +420,16 @@ Suggests only); the frames stay the source of truth.
 | calibration report | `calibration_report()` | `kogumo_calibration()` |
 | explainability adapters | `shap_predict_fn()`, sklearn inspection | `kogumo_dalex()`, `kogumo_iml()` (Suggests) |
 | explainability plots | `plot_importance()`, `plot_pdp()`, `plot_ale()`, `plot_calibration()`, `plot_explanation()`, `plot_context_influence()` (plotnine, viz extra) | `plot()` methods on result classes (ggplot2, Suggests) |
-| bundled agent skill | `install_skills()`, `skills_path()` | `kogumo_install_skills()`, `kogumo_skills_path()` |
+| classification use / fit, probabilities, top-k | `KogumoClassifier.use()` / `.fit()`, `.predict_proba()`, `.predict_topk()` | `kogumo_classifier_use()` / `kogumo_classifier_fit()`, `predict(..., type = "prob")`, `kogumo_predict_topk()` |
+| classification calibration and metrics | `CalibratedClassifier`, `classification_metrics()` | `kogumo_calibrate_classifier()`, `kogumo_classification_metrics()` |
+| classification boosting, ensemble, sets | `LogOddsBoostingClassifier`, `CaruanaClassifier`, `ConformalClassifier` | `kogumo_boost_classifier()`, `kogumo_ensemble_classifier()`, `kogumo_conformal_classifier()` |
+| classification training | `finetune_classifier()`, `diet_classifier()` | `kogumo_finetune_classifier()`, `kogumo_diet_classifier()` |
+| bundled agent skills | `install_skills()`, `skills_path()` | `kogumo_install_skills()`, `kogumo_skills_path()` |
 
 Quantile column arguments are 1-based here (`lower = 10, upper = 90`
-for p10/p90) and 0-based in Python (`lower=9, upper=89`); defaults
-already encode this in both packages.
+for p10/p90) and 0-based in Python (`lower=9, upper=89`);
+classification class codes are likewise 1-based here and 0-based in
+Python. Defaults already encode this in both packages.
 
 ## Design
 
