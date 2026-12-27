@@ -44,9 +44,10 @@ they do to a conclusion.
 
 ## Modeling choices
 
-- **Classification by thresholding.** Kogumo is regression only.
-  Thresholding the median gives uncalibrated classes with no
-  probability meaning.
+- **Classification by thresholding.** Use the classification head and
+  the kogumo-classification skill for 2 to 10 labels. Thresholding the
+  regression median gives uncalibrated classes with no probability
+  meaning.
 - **Boosting past a closed gate.** The residual boosting gate
   exists because boosting usually hurts when out-of-fold residual
   correlation is weak, especially under regime shift. A refusal is
