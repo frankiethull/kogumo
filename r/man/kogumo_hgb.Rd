@@ -18,7 +18,10 @@ kogumo_hgb(
   early_stopping = FALSE,
   validation_fraction = 0.1,
   n_iter_no_change = 10,
-  seed = 7
+  seed = 7,
+  sample_weight = NULL,
+  init_offset = NULL,
+  loss = c("squared", "logistic")
 )
 
 \method{predict}{kogumo_hgb}(object, new_data, ...)
@@ -26,8 +29,7 @@ kogumo_hgb(
 \method{print}{kogumo_hgb}(x, ...)
 }
 \arguments{
-\item{x}{Numeric matrix or data frame of features. For the print
-method, a \code{kogumo_hgb} object.}
+\item{x}{A \code{kogumo_hgb} object.}
 
 \item{y}{Numeric response vector, finite.}
 
@@ -53,6 +55,12 @@ stopping with \code{n_iter_no_change} patience.}
 \item{seed}{Seed for the early-stopping split. Mirrors Python
 \code{random_state}.}
 
+\item{sample_weight}{Optional nonnegative row weights.}
+
+\item{init_offset}{Optional per-row starting score.}
+
+\item{loss}{\code{"squared"} or \code{"logistic"}.}
+
 \item{object}{A \code{kogumo_hgb} object.}
 
 \item{new_data}{Numeric matrix or data frame of query features.}
@@ -71,7 +79,9 @@ across languages on identical inputs. Defaults mirror Python
 \code{kogumo_boost(residual = "hgb")}, where it acts as an external
 tree residual corrector behind the out-of-fold gate; on the
 census income many-table testbed that captured about six times
-the pinball gain of self-boosting. Squared loss only, numeric
-features only; NA and infinite values take a learned missing
-direction at each split.
+the pinball gain of self-boosting. Numeric features only; NA and
+infinite values take a learned missing direction at each split.
+\code{sample_weight} multiplies gradient and hessian; \code{init_offset}
+is a per-row starting score (base log-odds for logistic residual
+boosting), in which case predictions are the correction alone.
 }
