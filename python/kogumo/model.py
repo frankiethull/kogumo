@@ -14,8 +14,12 @@ quantiles (user decision):
     max_knots 1024 (upstream 8192). Point prediction = mean over quantiles
     (matches upstream TabArena adapter benchmark/tabular/model.py:343)
     or median q050; both are reported by the eval scripts.
-Classification is intentionally not wired yet (needs the 10-class head +
-ECOC wrapper, upstream model.py:166-167,278-300).
+Classification uses the same backbone with the upstream 10-class
+head (num_classes=10, upstream model.py:166-167) in
+``NanoKumoClassifier`` below; binary is the K=2 special case and the
+public API caps K at 10. Nano/atto classification checkpoints are in
+training, so the classifier wrapper is adapter-first: a local
+checkpoint file or an injected backend plugs in when they land.
 """
 from __future__ import annotations
 
@@ -28,11 +32,12 @@ from torch.nn import ModuleDict
 
 from sdm import Recipe, Stype, TableTensor, Task, TaskLike
 from sdm.cache import Cache
-from sdm.models import ICLModel
+from sdm.models import ECOC, ICLModel
 from sdm.models.kumo.tabular.model import _KumoTabular
 from sdm.models.kumo.tabular.recipe import default_recipe as _upstream_recipe
 
-from kogumo.config import DEFAULT_CONFIG, MODEL_KWARGS_NANO, NUM_QUANTILES
+from kogumo.config import (DEFAULT_CONFIG, MAX_CLASSES,
+                           MODEL_KWARGS_NANO, NUM_QUANTILES)
 
 QUANTILE_LEVELS = torch.linspace(0.01, 0.99, NUM_QUANTILES)
 QUANTILE_COLUMNS = tuple(f"q{i:03d}" for i in range(1, NUM_QUANTILES + 1))
@@ -191,25 +196,182 @@ class NanoKumoTabular(ICLModel):
         return f"{self.__class__.__name__}(config={self.config_name!r}, q={self.num_quantiles})"
 
 
+def build_classifier(
+    config: str = "nano",
+    num_classes: int = MAX_CLASSES,
+    device: torch.device | str | None = None,
+    dtype: torch.dtype | None = None,
+) -> _KumoTabular:
+    """Backbone with the 10-class head (shrunk Kumo Tabular Small)."""
+    if not 2 <= num_classes <= MAX_CLASSES:
+        raise ValueError(
+            f"num_classes must be in [2, {MAX_CLASSES}], got {num_classes}")
+    return _KumoTabular(
+        num_classes=num_classes,
+        num_quantiles=0,
+        device=device,
+        dtype=dtype,
+        **MODEL_KWARGS_NANO[config],
+    )
+
+
+def cross_entropy_loss(logits: Tensor, codes: Tensor,
+                       class_weights: Tensor | None = None) -> Tensor:
+    """Mean cross-entropy of [n, K] logits against integer codes."""
+    import torch.nn.functional as F
+
+    return F.cross_entropy(
+        logits.float(), codes.long(), weight=class_weights)
+
+
+class NanoKumoClassifier(ICLModel):
+    """Classification nano wrapper: 10-class head, sdm fit/predict.
+
+    Mirrors ``NanoKumoTabular`` for ``Task.classification``: context
+    labels arrive as a categorical target column, the recipe shuffles
+    categories per estimator and softmaxes averaged logits, and the
+    output table carries one probability column per context class.
+    K is capped at ``MAX_CLASSES`` (10) by the public API; the ECOC
+    wrapper is kept for upstream parity but kogumo classification
+    checkpoints are trained for at most 10 labels, so ECOC paths are
+    not a supported kogumo feature.
+    """
+
+    supported_feature_stypes: ClassVar[frozenset[Stype]] = frozenset({Stype.numerical})
+    supported_target_stypes: ClassVar[frozenset[Stype]] = frozenset({Stype.categorical})
+    supports_multi_target: ClassVar[bool] = False
+    supports_context_only_columns: ClassVar[bool] = False
+    supports_related_tables: ClassVar[bool] = False
+    _supports_offload: ClassVar[bool] = True
+    attention_groups: ClassVar[tuple[str, ...]] = ("icl", "row_embedding")
+    paper: ClassVar[str] = "https://arxiv.org/abs/2611.23001"
+
+    def __init__(
+        self,
+        task: TaskLike | Iterable[TaskLike] | None = Task.classification,
+        config: str = "nano",
+        num_classes: int = MAX_CLASSES,
+        checkpoint: str | None = None,
+        device: torch.device | str | None = None,
+    ) -> None:
+        super().__init__(task=task)
+        self.config_name = config
+        self.num_classes = num_classes
+        self.ecoc = ECOC(max_classes=MAX_CLASSES)
+        self.models: ModuleDict[TaskLike, torch.nn.Module] = ModuleDict()
+        for t in self.tasks:
+            self.models[t] = build_classifier(config, num_classes,
+                                              device=device)
+        if checkpoint is not None:
+            self.load_checkpoint(checkpoint)
+        self.eval()
+
+    def load_checkpoint(self, path: str) -> None:
+        ckpt = torch.load(path, map_location="cpu", weights_only=True)
+        state = ckpt["model"] if isinstance(ckpt, dict) and "model" in ckpt else ckpt
+        state = {
+            k.replace(".sdpa.query_scaling.", ".query_scaling."): v
+            for k, v in state.items()
+        }
+        self.models[Task.classification].load_state_dict(state)  # type: ignore[attr-defined]
+
+    def default_recipe(self) -> Recipe:
+        import sdm.processing as sp
+
+        recipe = _upstream_recipe()
+        for proc in recipe.features.modules():
+            if isinstance(proc, sp.SelectColumns):
+                proc.max_columns = 100
+            if isinstance(proc, sp.RankGaussian):
+                proc.max_knots = 1024
+        return recipe
+
+    def _forward(
+        self,
+        x_context: TableTensor | None,
+        y_context: TableTensor | None,
+        x_query: TableTensor | None,
+        x_context_only: TableTensor | None,
+        related_context_tables: Any,
+        related_query_tables: Any,
+        cache: Cache | None,
+        generator: torch.Generator | None,
+        *,
+        categorical_mask: Tensor,
+        offload: Any = None,
+        **kwargs: Any,
+    ) -> TableTensor:
+        from functools import partial
+
+        if x_query is None and x_context is not None:
+            x = x_context.numerical
+        elif x_context is None and x_query is not None:
+            x = x_query.numerical
+        else:
+            assert x_context is not None and x_query is not None
+            x = torch.cat([x_context.numerical, x_query.numerical], dim=-2)
+        if y_context is not None and y_context.categorical.size(-1) > 0:
+            y = y_context.categorical.code.squeeze(-1)
+            classes = y_context.categorical.categories[0]
+        else:
+            assert cache is not None
+            classes = cache["classes"]
+            y = x.new_empty((*x.size()[:-2], 0), dtype=torch.int64)
+        if len(classes) > MAX_CLASSES:
+            raise ValueError(
+                f"kogumo classification supports at most {MAX_CLASSES} "
+                f"classes, got {len(classes)}")
+        out = self.ecoc(
+            model=partial(self._call_model, Task.classification),
+            x=x,
+            y=y,
+            num_classes=len(classes),
+            num_members=x.size(0) if x.dim() > 2 else 1,
+            cache=cache,
+            generator=generator,
+            categorical_mask=categorical_mask,
+            offload=offload,
+        )
+        if cache is not None and cache.is_replaying:
+            columns = cache["class_columns"]
+        else:
+            columns = tuple(str(i) for i in classes.tolist())
+        if cache is not None and cache.is_recording:
+            cache["class_columns"] = columns
+        return TableTensor(
+            columns={Stype.numerical: columns}, numerical=out)
+
+    def __repr__(self) -> str:
+        return (f"{self.__class__.__name__}(config={self.config_name!r}, "
+                f"classes<={self.num_classes})")
+
+
+
 def save_checkpoint(model: Any, path: str) -> str:
     """Save model weights in the checkpoint format loaders expect.
 
-    Accepts a ``NanoKumoTabular`` or a fitted ``KogumoRegressor`` (its
-    wrapped model is saved). Writes ``{"model": state_dict, "config": tier}``
-    with CPU tensors, matching ``NanoKumoTabular.load_checkpoint``,
-    ``from_pretrained`` config inference, and the ``checkpoint=`` argument
-    of ``KogumoRegressor``. Use after ``finetune`` to persist adapted
+    Accepts a ``NanoKumoTabular``, a ``NanoKumoClassifier``, or a
+    fitted estimator wrapping one. Writes ``{"model": state_dict,
+    "config": tier, "task": ...}`` with CPU tensors, matching the
+    ``load_checkpoint`` methods and the ``checkpoint=`` arguments.
+    Use after fine-tuning or diet training to persist adapted
     weights. Returns ``path``.
     """
     inner = getattr(model, "model_", model)
-    if not isinstance(inner, NanoKumoTabular):
+    if isinstance(inner, NanoKumoClassifier):
+        task = Task.classification
+    elif isinstance(inner, NanoKumoTabular):
+        task = Task.regression
+    else:
         raise TypeError(
-            "save_checkpoint expects a NanoKumoTabular or a fitted "
-            f"KogumoRegressor, got {type(model).__name__}"
+            "save_checkpoint expects a NanoKumoTabular, a "
+            "NanoKumoClassifier, or a fitted estimator wrapping one, "
+            f"got {type(model).__name__}"
         )
     state = {
         k: v.detach().cpu()
-        for k, v in inner.models[Task.regression].state_dict().items()
+        for k, v in inner.models[task].state_dict().items()
     }
-    torch.save({"model": state, "config": inner.config_name}, path)
+    torch.save({"model": state, "config": inner.config_name,
+                "task": str(task)}, path)
     return path
