@@ -1,3 +1,43 @@
+# kogumo 0.8.0
+
+* Add classification helpers for 2 to 10 labels in both languages,
+  adapter-first while nano and atto classification checkpoints are in
+  training. R gains `kogumo_classifier_use()` /
+  `kogumo_classifier_fit()`, `predict(..., type = "prob")`, binary
+  threshold and multiclass cost-matrix decisions, and
+  `kogumo_predict_topk()`; Python gains the matching
+  `KogumoClassifier`. Local checkpoints (`weights_path=` /
+  `checkpoint=`) and explicit probability backends plug into the same
+  surface. The stub backend is wiring only, never performance evidence,
+  and fitting without a checkpoint or backend stops plainly.
+* Add OOF probability calibration (temperature, vector, Dirichlet,
+  binary Platt and isotonic one-vs-rest, auto selection by cross-fitted
+  log loss), reliability tables, ECE, Brier score, log loss, OvR AUC,
+  threshold tuning, decision curves, expected-cost decisions, class
+  weights, prior correction, and balanced context in both languages.
+* Add gated log-odds boosting, Caruana ensemble selection by log loss
+  or OvR AUC, and APS/RAPS conformal prediction sets. The vendored
+  hgb.cpp core gains logistic loss, sample weights, and init offsets;
+  binary boosting uses one logistic booster on base log-odds, while
+  multiclass boosting is one-vs-rest logistic boosters renormalized by
+  softmax, not a joint softmax booster. Cross-fitted OOF log loss gates
+  shrinkage in both languages, with a self-boost option. A shared
+  logistic parity fixture proves R and Python scores agree to <1e-9.
+* Add cross-entropy fine-tuning with optional teacher-probability
+  distillation, stage-3 diet training with mixed donor context and
+  held-table log-loss selection, permutation importance by log-loss
+  increase, class-probability PDP, and reliability plots.
+* Ship a bundled `kogumo-classification` agent skill beside
+  `kogumo-regression`, synced into both packages, plus an R
+  classification vignette and a Python wiring example. No
+  classification benchmark claim is made until published checkpoints
+  are evaluated.
+* Reserve separate classification checkpoint repo names,
+  `Nanite-Labs/nanites-kogumo-nano-tabular-classification` and
+  `Nanite-Labs/nanites-kogumo-atto-tabular-classification`, exposed as
+  placeholder config in both languages. Repos are not created or
+  downloadable yet; no default download is wired.
+
 # kogumo 0.7.2
 
 * Fix grossly wrong hgb predictions on macOS arm64 (R-release on
