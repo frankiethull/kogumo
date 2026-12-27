@@ -335,3 +335,40 @@ def plot_context_influence(result):
         )
         + _theme(p9, height=max(3.5, 0.5 * len(frame) + 1.5))
     )
+
+
+def plot_classification_calibration(reliability):
+    """Reliability diagram from ``kogumo.reliability_table``.
+
+    Observed frequency against mean predicted probability per bin,
+    one line per class plus the top-label line, against the diagonal.
+    Points below the diagonal are overconfident bins. The frame is
+    the source of truth; this is a view of it.
+    """
+    p9 = _plotnine()
+    frame = _require_columns(
+        reliability,
+        ["class", "mean_predicted", "observed_frequency", "count"],
+        "plot_classification_calibration").copy()
+    frame["class"] = frame["class"].astype(str)
+    diagonal = pd.DataFrame({"x": [0.0, 1.0], "y": [0.0, 1.0]})
+    return (
+        p9.ggplot(frame, p9.aes(x="mean_predicted",
+                                y="observed_frequency",
+                                color="class", group="class"))
+        + p9.geom_line(data=diagonal,
+                       mapping=p9.aes(x="x", y="y"),
+                       color="#666666", linetype="dashed", size=0.5,
+                       inherit_aes=False)
+        + p9.geom_line(size=0.8)
+        + p9.geom_point(p9.aes(size="count"), alpha=0.7)
+        + p9.coord_fixed(xlim=(0, 1), ylim=(0, 1))
+        + p9.labs(
+            title="Classification calibration (reliability)",
+            x="Mean predicted probability",
+            y="Observed frequency",
+            color="Class",
+            size="Rows in bin",
+        )
+        + _theme(p9)
+    )
