@@ -24,7 +24,7 @@ using kogumo_hgb::Tree;
 // Params arrive as one numeric vector, order fixed by R/hgb.R:
 // max_iter, learning_rate, max_leaf_nodes, min_samples_leaf,
 // l2_regularization, max_bins, early_stopping, validation_fraction,
-// n_iter_no_change, seed.
+// n_iter_no_change, seed, loss (0 squared, 1 logistic).
 Params read_params(SEXP params_sexp) {
   const double* v = REAL(params_sexp);
   Params params;
@@ -38,6 +38,9 @@ Params read_params(SEXP params_sexp) {
   params.validation_fraction = v[7];
   params.n_iter_no_change = static_cast<int>(v[8]);
   params.seed = static_cast<unsigned long long>(v[9]);
+  params.loss = length(params_sexp) > 10 && v[10] == 1.0
+                    ? kogumo_hgb::Loss::kLogistic
+                    : kogumo_hgb::Loss::kSquared;
   return params;
 }
 
@@ -202,17 +205,26 @@ bool model_from_state(SEXP state, const Params& params,
 
 extern "C" {
 
-SEXP kogumo_hgb_fit(SEXP x_sexp, SEXP y_sexp, SEXP params_sexp) {
+SEXP kogumo_hgb_fit(SEXP x_sexp, SEXP y_sexp, SEXP params_sexp,
+                    SEXP weight_sexp, SEXP offset_sexp) {
   const int n = nrows(x_sexp);
   const int p = ncols(x_sexp);
   if (length(y_sexp) != n) {
     Rf_error("x and y length mismatch");
   }
+  const double* weight =
+      weight_sexp == R_NilValue ? nullptr : REAL(weight_sexp);
+  const double* offset =
+      offset_sexp == R_NilValue ? nullptr : REAL(offset_sexp);
+  if ((weight != nullptr && length(weight_sexp) != n) ||
+      (offset != nullptr && length(offset_sexp) != n)) {
+    Rf_error("sample_weight / init_offset length mismatch");
+  }
   std::vector<double> x = row_major(x_sexp, n, p);
   HistGradientBoosting model(read_params(params_sexp));
-  if (!model.fit(x.data(), REAL(y_sexp), n, p)) {
+  if (!model.fit(x.data(), REAL(y_sexp), n, p, weight, offset)) {
     Rf_error("hgb fit failed: check inputs and params "
-             "(targets must be finite)");
+             "(targets must be finite; logistic targets must be 0/1)");
   }
   return state_to_list(model);
 }
@@ -234,7 +246,7 @@ SEXP kogumo_hgb_predict(SEXP state_sexp, SEXP x_sexp,
 }
 
 static const R_CallMethodDef kCallEntries[] = {
-    {"kogumo_hgb_fit", (DL_FUNC)&kogumo_hgb_fit, 3},
+    {"kogumo_hgb_fit", (DL_FUNC)&kogumo_hgb_fit, 5},
     {"kogumo_hgb_predict", (DL_FUNC)&kogumo_hgb_predict, 3},
     {nullptr, nullptr, 0},
 };
