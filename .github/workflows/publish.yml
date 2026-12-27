@@ -34,8 +34,7 @@ jobs:
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install "./python[test]"
       - name: Run Python tests
-        working-directory: python
-        run: python -m pytest tests/ -q
+        run: python -m pytest python/tests -q
 
   build_wheels:
     name: Wheels on ${{ matrix.os }}
