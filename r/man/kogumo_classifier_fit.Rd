@@ -44,7 +44,8 @@ kogumo_classifier_use(
 
 \item{backend}{Backend function or NULL.}
 
-\item{weights_path}{Local classification safetensors file.}
+\item{weights_path}{Local classification safetensors file.
+Overrides the nano download; required for atto.}
 
 \item{num_estimators}{Recipe estimators (checkpoint backend).}
 
@@ -70,8 +71,10 @@ Object of class \code{kogumo_classifier_fit}.
 No parameters are trained: labeled rows become context for
 in-context prediction. \code{kogumo_classifier_use()} is the exact
 alias with the honest verb. At most 10 classes; binary is K = 2.
-Nano/atto classification checkpoints are in training, so pass
-\code{weights_path} (local safetensors) or \code{backend} (a function
+Nano classification weights download by default from
+\code{Nanite-Labs/nanites-kogumo-nano-tabular-classification} (pinned
+revision, cached). Atto is in training: pass \code{weights_path}
+(local safetensors) or \code{backend} (a function
 \verb{function(x_context, codes, x_query)} returning probabilities;
 \code{kogumo_stub_backend()} for wiring and tests).
 }

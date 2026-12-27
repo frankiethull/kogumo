@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Classification helpers for kogumo, up to 10 labels. Same shrunk
 # Kumo Tabular Small backbone as regression with the upstream
-# 10-class head; binary is the K = 2 special case. Nano and atto
-# classification checkpoints are in training, so the API is
-# adapter-first: a local safetensors checkpoint or an injected
+# 10-class head; binary is the K = 2 special case. Nano
+# classification weights are published and download by default;
+# atto is in training and stays adapter-first: a local safetensors
+# checkpoint or an injected
 # backend function plugs in when they land, and
 # kogumo_stub_backend() keeps every helper testable meanwhile.
 #
@@ -628,8 +629,8 @@ kogumo_balanced_context <- function(y, max_rows = NULL, seed = 0) {
 #' Stub classification backend (centroid softmax)
 #'
 #' Deterministic stand-in for tests, examples, and wiring the
-#' helper surface before the nano/atto classification checkpoints
-#' land. Not a foundation model; do not report its numbers as
+#' helper surface without a checkpoint download. Not a foundation
+#' model; do not report its numbers as
 #' kogumo performance.
 #' @param temperature Softmax temperature.
 #' @return A backend function.
@@ -667,7 +668,8 @@ kogumo_stub_backend <- function(temperature = 1) {
 .kogumo_checkpoint_backend <- function(tier, weights_path,
                                        num_estimators, seed) {
   model <- kogumo_classifier_model(tier)
-  state <- .kogumo_load_weights(tier, weights_path)
+  state <- .kogumo_load_weights(tier, weights_path,
+                                task = "classification")
   .kogumo_load_state(model, state)
   force(model); force(num_estimators); force(seed)
   function(x_context, codes, x_query) {
@@ -714,8 +716,10 @@ kogumo_stub_backend <- function(temperature = 1) {
 #' No parameters are trained: labeled rows become context for
 #' in-context prediction. `kogumo_classifier_use()` is the exact
 #' alias with the honest verb. At most 10 classes; binary is K = 2.
-#' Nano/atto classification checkpoints are in training, so pass
-#' `weights_path` (local safetensors) or `backend` (a function
+#' Nano classification weights download by default from
+#' `Nanite-Labs/nanites-kogumo-nano-tabular-classification` (pinned
+#' revision, cached). Atto is in training: pass `weights_path`
+#' (local safetensors) or `backend` (a function
 #' `function(x_context, codes, x_query)` returning probabilities;
 #' `kogumo_stub_backend()` for wiring and tests).
 #'
@@ -724,6 +728,7 @@ kogumo_stub_backend <- function(temperature = 1) {
 #' @param tier `"nano"` or `"atto"`.
 #' @param backend Backend function or NULL.
 #' @param weights_path Local classification safetensors file.
+#'   Overrides the nano download; required for atto.
 #' @param num_estimators Recipe estimators (checkpoint backend).
 #' @param context_size Context row cap; most recent rows kept, or
 #'   class-balanced with `balanced_context = TRUE`.
@@ -772,15 +777,17 @@ kogumo_classifier_fit <- function(x, y, tier = "nano", backend = NULL,
     codes <- codes[idx]
   }
   if (is.null(backend)) {
-    if (is.null(weights_path)) {
-      planned <- kogumo_config(tier)$hf_classification_repo
+    cfg <- kogumo_config(tier)
+    if (is.null(weights_path) && !cfg$classification_published) {
+      planned <- cfg$hf_classification_repo
       if (is.na(planned)) planned <- "nano/atto"
-      stop("no classification checkpoint is published yet ",
-           "(nano/atto are in training; planned repo ", planned,
+      stop("no published classification checkpoint for '", tier,
+           "' yet (atto is in training; planned repo ", planned,
            " is a placeholder, not downloadable): pass ",
            "weights_path = <local safetensors> or ",
            "backend = <function> ",
-           "(kogumo_stub_backend() for wiring/tests)")
+           "(kogumo_stub_backend() for wiring/tests), or use ",
+           "tier = \"nano\" for the published checkpoint")
     }
     backend <- .kogumo_checkpoint_backend(
       tier, weights_path, num_estimators, seed)

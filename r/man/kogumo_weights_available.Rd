@@ -4,10 +4,15 @@
 \alias{kogumo_weights_available}
 \title{Are weights for a tier already cached locally?}
 \usage{
-kogumo_weights_available(tier = "zepto")
+kogumo_weights_available(
+  tier = "zepto",
+  task = c("regression", "classification")
+)
 }
 \arguments{
 \item{tier}{One of \code{kogumo_tiers()}.}
+
+\item{task}{\code{"regression"} or \code{"classification"}.}
 }
 \value{
 Logical scalar.

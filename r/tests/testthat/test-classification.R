@@ -1,6 +1,6 @@
 # Classification helpers: synthetic binary/multiclass, stub backend.
-# No checkpoint download; torch finetune/diet run at tiny scale with
-# random-init atto weights.
+# Real nano checkpoint tests run only when KOGUMO_CLS_NANO_WEIGHTS
+# points at a cached local model.safetensors; CI never downloads.
 
 .cls_make <- function(n = 900, k = 3, seed = 0, d = 5) {
   set.seed(seed)
@@ -44,10 +44,11 @@ test_that("string labels, threshold, and class cap", {
                           rep(1:11, 10),
                           backend = kogumo_stub_backend()),
     "2 to 10")
-  expect_error(kogumo_classifier_fit(dat$X, dat$y), "in training")
+  expect_error(kogumo_classifier_fit(dat$X, dat$y, tier = "atto"),
+               "atto is in training")
 })
 
-test_that("classification HF placeholder names", {
+test_that("classification HF repos and published tiers", {
   expect_identical(
     kogumo_config("nano")$hf_classification_repo,
     "Nanite-Labs/nanites-kogumo-nano-tabular-classification")
@@ -55,6 +56,39 @@ test_that("classification HF placeholder names", {
     kogumo_config("atto")$hf_classification_repo,
     "Nanite-Labs/nanites-kogumo-atto-tabular-classification")
   expect_true(is.na(kogumo_config("micro")$hf_classification_repo))
+  expect_true(kogumo_config("nano")$classification_published)
+  expect_false(kogumo_config("atto")$classification_published)
+  expect_identical(
+    kogumo_config("nano")$hf_classification_revision,
+    "f1d69d8a2162b9ded55a21c81706a005ace433a4")
+  expect_error(kogumo_download_weights("atto",
+                                       task = "classification"),
+               "atto is in training")
+})
+
+test_that("real nano checkpoint binary and multiclass", {
+  weights <- Sys.getenv("KOGUMO_CLS_NANO_WEIGHTS")
+  skip_if(weights == "", "cached nano safetensors not set")
+  set.seed(1)
+  for (k in c(2, 5, 10)) {
+    centers <- matrix(rnorm(k * 6, sd = 3), k, 6)
+    y <- sample(rep(seq_len(k), 60))
+    X <- centers[y, ] + matrix(rnorm(length(y) * 6, sd = 0.5),
+                               ncol = 6)
+    n <- k * 40
+    fit <- kogumo_classifier_use(
+      X[seq_len(n), , drop = FALSE], y[seq_len(n)], tier = "nano",
+      weights_path = weights, num_estimators = 4, seed = 0)
+    proba <- predict(fit, X[(n + 1):length(y), , drop = FALSE],
+                     type = "prob")
+    pred <- predict(fit, X[(n + 1):length(y), , drop = FALSE],
+                    type = "class")
+    expect_identical(dim(proba), c(as.integer(length(y) - n),
+                                   as.integer(k)))
+    expect_gt(mean(pred == y[(n + 1):length(y)]), 0.95)
+    expect_lt(kogumo_classification_metrics(
+      y[(n + 1):length(y)], proba)$log_loss, 0.05)
+  }
 })
 
 test_that("metrics and reliability", {

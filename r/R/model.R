@@ -494,9 +494,10 @@ kogumo_model <- torch::nn_module(
 #'
 #' Same shrunk Kumo Tabular Small backbone as `kogumo_model()` with
 #' the upstream 10-class head and class embedding. Binary is the
-#' K = 2 special case; at most 10 labels. Nano and atto
-#' classification checkpoints are in training, so weights come from
-#' a local safetensors file until they publish.
+#' K = 2 special case; at most 10 labels. Nano classification
+#' weights are published and download by default in
+#' `kogumo_classifier_fit()`; atto weights come from a local
+#' safetensors file until they publish.
 #' @param tier `"nano"` or `"atto"`.
 #' @return An nn_module.
 #' @export
