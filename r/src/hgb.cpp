@@ -3,13 +3,16 @@
 // the surface is two functions over numeric matrices, and the fitted
 // model crosses the boundary as plain lists so it survives saveRDS
 // and matches the Python wrapper's state layout.
-#include <R.h>
-#include <Rinternals.h>
-#include <R_ext/Rdynload.h>
-
+// Include order matters: R.h macro-defines `length`, which mangles
+// libc++ standard headers (for example <locale>, pulled in by hgb.h)
+// included after it on macOS. C++ headers go first.
 #include <vector>
 
 #include "hgb.h"
+
+#include <R.h>
+#include <Rinternals.h>
+#include <R_ext/Rdynload.h>
 
 namespace {
 
