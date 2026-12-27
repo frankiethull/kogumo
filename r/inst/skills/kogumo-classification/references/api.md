@@ -1,12 +1,13 @@
 # Classification API cheatsheet
 
 Python and R expose the same classification surface for 2 to 10 labels.
-Nano and atto classification checkpoints are pending. Until they
-publish, pass a local checkpoint or an explicit backend. The stub
-backend is for wiring and tests only. Planned repos:
-`Nanite-Labs/nanites-kogumo-nano-tabular-classification` and
-`Nanite-Labs/nanites-kogumo-atto-tabular-classification`, placeholder
-names only, not downloadable yet.
+Nano classification weights are published at
+`Nanite-Labs/nanites-kogumo-nano-tabular-classification` (pinned
+revision, `model.safetensors`) and download by default. Atto is in
+training; `Nanite-Labs/nanites-kogumo-atto-tabular-classification`
+is a placeholder name, so atto needs a local checkpoint or explicit
+backend. The stub backend is for wiring and tests only. Nano
+benchmark evidence is pilot only (3 datasets, 30 splits each).
 
 ## Core classifier
 
@@ -16,9 +17,9 @@ Python:
 from kogumo import KogumoClassifier, StubClassifierBackend
 
 model = KogumoClassifier(
-    tier="nano",                 # nano or atto
-    checkpoint=None,             # local checkpoint path
-    backend=StubClassifierBackend(),  # wiring only
+    tier="nano",                 # nano published, atto pending
+    checkpoint=None,             # local override; nano downloads
+    backend=None,                # StubClassifierBackend = wiring
     num_estimators=8,
     context_size=None,           # default cap 4096 context rows
     threshold=0.5,               # binary P(classes_[1])
@@ -40,9 +41,9 @@ library(kogumo)
 
 model <- kogumo_classifier_use(
   X_train, y_train,
-  tier = "nano",                 # nano or atto
-  weights_path = NULL,           # local safetensors path
-  backend = kogumo_stub_backend(),  # wiring only
+  tier = "nano",                 # nano published, atto pending
+  weights_path = NULL,           # local override; nano downloads
+  backend = NULL,                # kogumo_stub_backend() = wiring
   num_estimators = 8,
   context_size = NULL,           # default cap 4096 context rows
   threshold = 0.5,               # binary P(classes[2])

@@ -1,6 +1,6 @@
 ---
 name: kogumo-classification
-description: Use kogumo classification helpers for tabular binary or multiclass problems with 2 to 10 labels in Python or R, especially calibrated probabilities, prediction sets, cost-sensitive decisions, imbalanced classes, gated log-odds boosting, ensembling, fine-tuning, distillation, or stage-3 diet training. Nano and atto classification checkpoints are pending; use a local checkpoint or an explicit backend until they publish, and never report stub backend numbers as kogumo performance.
+description: Use kogumo classification helpers for tabular binary or multiclass problems with 2 to 10 labels in Python or R, especially calibrated probabilities, prediction sets, cost-sensitive decisions, imbalanced classes, gated log-odds boosting, ensembling, fine-tuning, distillation, or stage-3 diet training. Nano classification weights are published and download by default, atto is in training; never report stub backend numbers or the 3-dataset pilot as full benchmark performance.
 ---
 
 # Solving classification problems with kogumo
@@ -8,21 +8,25 @@ description: Use kogumo classification helpers for tabular binary or multiclass 
 Kogumo classification is the shrunk Kumo Tabular Small design with a
 10-class head. It supports 2 to 10 labels; binary is the K = 2 special
 case, not a separate API. Nano and atto are the classification tiers.
-Their checkpoints are still in training, so the shipped surface is
-adapter-first: pass a local checkpoint (`checkpoint=` in Python,
-`weights_path=` in R) or an explicit probability backend. With neither,
-fitting stops with a plain checkpoint-pending message. It never falls
-back to regression weights.
+Nano weights are published and download by default in both
+languages; atto is still in training, so atto needs a local
+checkpoint (`checkpoint=` in Python, `weights_path=` in R) or an
+explicit probability backend, and fitting atto with neither stops
+with a plain checkpoint-pending message. It never falls back to
+regression weights.
 
 `StubClassifierBackend` in Python and `kogumo_stub_backend()` in R are
 deterministic centroid stand-ins for wiring, examples, and tests. Their
 numbers are not kogumo performance and must be labeled that way.
 
-Planned checkpoint repos are separate from regression:
-`Nanite-Labs/nanites-kogumo-nano-tabular-classification` and
-`Nanite-Labs/nanites-kogumo-atto-tabular-classification`. Placeholder
-names only while training finishes; not created or downloadable yet,
-and no default download is wired.
+Checkpoint repos are separate from regression. Nano is live at
+`Nanite-Labs/nanites-kogumo-nano-tabular-classification` (pinned
+revision, `model.safetensors`, 10-class head, default download).
+Atto, `Nanite-Labs/nanites-kogumo-atto-tabular-classification`, is a
+placeholder name while training finishes. Nano benchmark evidence
+is pilot only: 3 TabArena classification datasets, 30 splits each,
+model card. Full TabArena classification is pending; never present
+the pilot as a full benchmark result.
 
 Read `references/api.md` for the Python and R cheatsheet and
 `references/pitfalls.md` before reporting results.
@@ -47,26 +51,24 @@ Read `references/api.md` for the Python and R cheatsheet and
 normal use. Probabilities are `[n, K]` in `classes_` order in Python
 and `classes` order in R.
 
-Python, once a local checkpoint exists:
+Python, published nano weights by default:
 
 ```python
 from kogumo import KogumoClassifier
 
-model = KogumoClassifier(tier="nano", checkpoint="kogumo-nano-cls.pt")
+model = KogumoClassifier(tier="nano")  # downloads once, cached
 model.use(X_train, y_train)
 proba = model.predict_proba(X_test)
 labels = model.predict(X_test)
 top_labels, top_proba = model.predict_topk(X_test, k=3)
 ```
 
-R, once a local safetensors checkpoint exists:
+R, published nano weights by default:
 
 ```r
 library(kogumo)
 
-model <- kogumo_classifier_use(
-  X_train, y_train, tier = "nano",
-  weights_path = "kogumo-nano-cls.safetensors")
+model <- kogumo_classifier_use(X_train, y_train, tier = "nano")
 proba <- predict(model, X_test, type = "prob")
 labels <- predict(model, X_test, type = "class")
 top <- kogumo_predict_topk(model, X_test, k = 3)
@@ -179,5 +181,5 @@ R: `kogumo_importance_classifier()`, `kogumo_pdp_classifier()`,
 - Threshold or cost matrix actually used, with its rationale.
 - Boosting gate verdict and shrinkage, ensemble weights, or conformal
   coverage plus set size when those rungs are used.
-- What was not verified, especially checkpoint performance while nano
-  and atto classification weights remain unpublished.
+- What was not verified. Nano classification evidence is a
+  3-dataset pilot, not full TabArena; atto weights are unpublished.

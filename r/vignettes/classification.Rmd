@@ -13,12 +13,14 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 
 Kogumo classification is the same shrunk Kumo Tabular Small
 backbone as regression with the upstream 10-class head: at most
-10 labels, binary is the K = 2 special case. Nano and atto
-classification checkpoints are in training, so this vignette runs
-on `kogumo_stub_backend()`, a deterministic centroid stand-in that
-exercises the whole helper surface. When the checkpoints land,
-swap the backend for `weights_path =` and every helper works
+10 labels, binary is the K = 2 special case. Nano classification
+weights are published and download by default; this vignette runs
+on `kogumo_stub_backend()` so it builds offline, a deterministic
+centroid stand-in that exercises the whole helper surface. Drop
+the backend argument to use nano weights; every helper works
 unchanged. Stub numbers are wiring checks, not kogumo performance.
+Nano benchmark evidence is pilot only (3 TabArena classification
+datasets, 30 splits each); full TabArena classification is pending.
 
 ```{r}
 library(kogumo)

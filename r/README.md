@@ -4,8 +4,8 @@ A suite of little Kumo tabular foundation models, in pure R.
 
 Six regression tiers, micro (3.67M) to zepto (0.18M), predicting 99
 quantiles in one in-context pass, plus classification helpers for 2 to
-10 labels through an adapter-first nano/atto checkpoint interface
-while those checkpoints are in training. Full translation to the
+10 labels, nano classification weights published and downloading by
+default, atto in training. Full translation to the
 [torch](https://torch.mlverse.org/) package for R, in the style of
 brulee's TabICL and TabPFN ports. **No Python. No reticulate.** Not at
 runtime, not as a fallback.
@@ -303,26 +303,29 @@ mirrors this as `diet_train()` and `KogumoRegressor.diet()`
 with identical defaults, plus a runnable synthetic smoke
 example at `python/examples/diet.py`.
 
-## Classification: 2 to 10 labels, checkpoints pending
+## Classification: 2 to 10 labels, nano published
 
 `kogumo_classifier_use()` and `kogumo_classifier_fit()` mirror the
 Python classifier: labeled rows become context, probabilities come back
-as an `[n, K]` matrix in `classes` order, binary is K = 2. Nano and
-atto classification checkpoints are still in training, so pass
-`weights_path=` for a local safetensors checkpoint or `backend=` for an
-explicit probability backend. With neither, fitting stops plainly.
+as an `[n, K]` matrix in `classes` order, binary is K = 2. Nano
+classification weights are published and download by default; atto
+is still in training and needs `weights_path=` or `backend=`.
 `kogumo_stub_backend()` is a deterministic wiring stand-in; its numbers
 are not kogumo performance.
 
-Planned classification checkpoint repos, separate from regression:
-`Nanite-Labs/nanites-kogumo-nano-tabular-classification` and
-`Nanite-Labs/nanites-kogumo-atto-tabular-classification`. These are
-placeholder names only while training finishes. The repos are not
-created or downloadable yet, and no default download is wired.
+Classification checkpoint repos are separate from regression. Nano
+is live at `Nanite-Labs/nanites-kogumo-nano-tabular-classification`
+(pinned revision, `model.safetensors`, 10-class head). Atto,
+`Nanite-Labs/nanites-kogumo-atto-tabular-classification`, is a
+placeholder name while training finishes.
+
+Nano benchmark evidence is pilot only: 3 TabArena classification
+datasets, 30 splits each, on the model card. The full TabArena
+classification run is pending; do not present the pilot as a full
+benchmark result.
 
 ```r
-model <- kogumo_classifier_use(
-  X_train, y_train, backend = kogumo_stub_backend())
+model <- kogumo_classifier_use(X_train, y_train)  # nano download
 proba <- predict(model, X_test, type = "prob")
 labels <- predict(model, X_test, type = "class")
 top <- kogumo_predict_topk(model, X_test, k = 3)

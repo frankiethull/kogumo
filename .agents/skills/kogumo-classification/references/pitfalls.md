@@ -1,9 +1,10 @@
 # Classification pitfalls
 
-- **Checkpoint pending means pending.** Nano and atto classification
-  checkpoints are in training. A local checkpoint or explicit backend
-  is required. Stub backend output proves wiring only. Never report it
-  as kogumo accuracy, log loss, coverage, or benchmark evidence.
+- **Atto pending means pending.** Nano classification weights are
+  published and download by default; atto is in training and needs a
+  local checkpoint or explicit backend. Stub backend output proves
+  wiring only. Never report it, or the 3-dataset nano pilot, as full
+  kogumo benchmark evidence.
 - **More than 10 labels is unsupported.** The classification head caps
   at 10 classes. Do not hide the cap by merging labels without saying
   the task changed, and do not threshold a regression median as a

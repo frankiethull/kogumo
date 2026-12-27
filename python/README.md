@@ -4,8 +4,8 @@ Nano-scale tabular foundation models for **regression** and
 **classification up to 10 labels**, shrunk from NVIDIA's KumoTabular
 (arXiv:2611.23001) down to **0.18M to 3.67M parameters**. Regression
 tiers predict 99 quantiles in a single in-context forward pass, no
-per-dataset training. Nano and atto classification checkpoints are in
-training; classification helpers ship adapter-first. Tiers: **micro** (3.67M) · **nano** (2.22M) ·
+per-dataset training. Nano classification weights are published and
+download by default; atto classification is in training. Tiers: **micro** (3.67M) · **nano** (2.22M) ·
 **pico** (0.72M) · **femto** (0.40M) · **atto** (0.35M, distilled) ·
 **zepto** (0.18M, distilled).
 
@@ -391,22 +391,26 @@ cal_g = conformal_mondrian(q_cal, y_cal, q_test,
 lo, hi = cal_g.lower, cal_g.upper          # also .corrections, .edges
 ```
 
-## Classification: 2 to 10 labels, checkpoints pending
+## Classification: 2 to 10 labels, nano published
 
 `KogumoClassifier` is the classification counterpart of
 `KogumoRegressor`: same in-context contract, 10-class head, binary as
-K = 2. Nano and atto classification checkpoints are still in training,
-so pass `checkpoint=` for a local classification checkpoint or
-`backend=` for an explicit probability backend. With neither, fit
-stops with a checkpoint-pending message. `StubClassifierBackend()` is
+K = 2. Nano classification weights are published and download by
+default; atto is still in training and needs `checkpoint=` or
+`backend=`. `StubClassifierBackend()` is
 a deterministic centroid stand-in for wiring, examples, and tests; its
 numbers are not kogumo performance.
 
-Planned classification checkpoint repos, separate from regression:
-`Nanite-Labs/nanites-kogumo-nano-tabular-classification` and
-`Nanite-Labs/nanites-kogumo-atto-tabular-classification`. These are
-placeholder names only while training finishes. The repos are not
-created or downloadable yet, and no default download is wired.
+Classification checkpoint repos are separate from regression. Nano
+is live at `Nanite-Labs/nanites-kogumo-nano-tabular-classification`
+(pinned revision, `model.safetensors`, 10-class head). Atto,
+`Nanite-Labs/nanites-kogumo-atto-tabular-classification`, is a
+placeholder name while training finishes.
+
+Nano benchmark evidence is pilot only: 3 TabArena classification
+datasets, 30 splits each, on the model card. The full TabArena
+classification run is pending; do not present the pilot as a full
+benchmark result.
 
 ```python
 from kogumo import (CalibratedClassifier, CaruanaClassifier,
@@ -414,7 +418,7 @@ from kogumo import (CalibratedClassifier, CaruanaClassifier,
                     LogOddsBoostingClassifier, StubClassifierBackend,
                     classification_metrics)
 
-base = KogumoClassifier(backend=StubClassifierBackend())
+base = KogumoClassifier()  # nano download on first use
 calibrated = CalibratedClassifier(base).fit(X_train, y_train)
 proba = calibrated.predict_proba(X_test)      # [n, K], K <= 10
 labels = calibrated.predict(X_test)
@@ -575,8 +579,10 @@ Reference: upstream Kumo-Small (28.5M) scores 0.859 geo / 12 wins at about 6x mi
 
 - Regression tiers predict 99 quantiles in original target units; point
   prediction = mean/median over quantiles. Classification supports 2 to
-  10 labels, with nano/atto checkpoints pending and adapter-first local
-  checkpoint or backend inputs until they publish.
+  10 labels; nano classification weights download by default, atto
+  is in training (local checkpoint or backend inputs). Nano
+  classification benchmark evidence is pilot only, full TabArena
+  classification pending.
 - Pretrained on synthetic SCM-prior tables (at most 4096 rows, at most 32 cols at train time);
   inference recipe caps 100 cols/estimator; raise context to 8192 rows for
   zepto, and to 16384 rows with 250 cols/estimator for atto.

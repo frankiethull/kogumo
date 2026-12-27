@@ -4,9 +4,8 @@ Nano-scale tabular foundation models for **regression** and
 **classification up to 10 labels**, shrunk from NVIDIA's KumoTabular
 down to **0.18M to 3.67M parameters**. Regression tiers predict 99
 quantiles in a single in-context forward pass, no per-dataset training.
-Nano and atto classification checkpoints are in training; the
-classification helpers ship adapter-first for local checkpoints and
-explicit probability backends. Code and checkpoint weights are
+Nano classification weights are published and download by default;
+atto classification is still in training. Code and checkpoint weights are
 Apache-2.0. Weights were trained from scratch on synthetic data;
 upstream Kumo weights are not redistributed.
 
@@ -164,22 +163,25 @@ ship as vignettes: `vignette("extensions", package = "kogumo")`,
 `vignette("classification", package = "kogumo")`, and
 `vignette("diet", package = "kogumo")`.
 
-## Classification: 2 to 10 labels, checkpoints pending
+## Classification: 2 to 10 labels, nano published
 
 Classification uses the same shrunk Kumo Tabular Small backbone with
 the upstream 10-class head. Binary is K = 2, not a separate API. Nano
-and atto classification checkpoints are still in training, so this
-release ships the full helper surface adapter-first: pass a local
-checkpoint or an explicit probability backend. With neither, fitting
-stops plainly instead of falling back to regression weights. The stub
-backend in examples and tests is a deterministic wiring stand-in; its
-numbers are not kogumo performance.
+The nano classification checkpoint is published at
+`Nanite-Labs/nanites-kogumo-nano-tabular-classification` (pinned
+revision, `model.safetensors`, 10-class head) and downloads by
+default in both languages. Atto classification is still in
+training; its repo name,
+`Nanite-Labs/nanites-kogumo-atto-tabular-classification`, is a
+placeholder and fitting atto without a local checkpoint or backend
+stops plainly instead of falling back to regression weights. The
+stub backend in examples and tests is a deterministic wiring
+stand-in; its numbers are not kogumo performance.
 
-Planned classification checkpoint repos, separate from regression:
-`Nanite-Labs/nanites-kogumo-nano-tabular-classification` and
-`Nanite-Labs/nanites-kogumo-atto-tabular-classification`. These are
-placeholder names only while training finishes. The repos are not
-created or downloadable yet, and no default download is wired.
+Nano benchmark evidence is pilot only: 3 TabArena classification
+datasets, 30 splits each, on the model card. The full TabArena
+classification run is pending; do not present the pilot as a full
+benchmark result.
 
 Python:
 
@@ -188,18 +190,18 @@ from kogumo import (CalibratedClassifier, ConformalClassifier,
                     KogumoClassifier, LogOddsBoostingClassifier,
                     StubClassifierBackend)
 
-base = KogumoClassifier(backend=StubClassifierBackend())
+base = KogumoClassifier()  # nano weights download on first use
 calibrated = CalibratedClassifier(base).fit(X_train, y_train)
 proba = calibrated.predict_proba(X_test)       # [n, K], K <= 10
 labels = calibrated.predict(X_test)
 top_labels, top_proba = calibrated.predict_topk(X_test, k=3)
 ```
 
-When a checkpoint lands, replace the backend with
-`KogumoClassifier(tier="nano", checkpoint="...")`; every helper works
-unchanged. R mirrors this with `kogumo_classifier_use()`,
-`predict(..., type = "prob")`, `kogumo_predict_topk()`, and
-`weights_path=` for a local safetensors checkpoint.
+Pass `checkpoint=` for a local safetensors or .pt file, or
+`backend=StubClassifierBackend()` for offline wiring. R mirrors
+this with `kogumo_classifier_use()`, `predict(..., type = "prob")`,
+`kogumo_predict_topk()`, and `weights_path=` for a local
+safetensors checkpoint.
 
 The helpers include OOF probability calibration (temperature, vector,
 Dirichlet, Platt, isotonic), reliability/ECE/Brier/log-loss reporting,

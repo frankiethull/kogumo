@@ -7,8 +7,8 @@ lockstep features, with independent version numbers.
 ## 1.7.0
 
 * Add classification helpers for 2 to 10 labels in both languages,
-  adapter-first while nano and atto classification checkpoints are in
-  training. Python gains `KogumoClassifier` with `use()` / `fit()`,
+  with published nano classification weights downloading by default
+  and atto still in training. Python gains `KogumoClassifier` with `use()` / `fit()`,
   `predict_proba()` returning `[n, K]`, binary threshold and multiclass
   cost-matrix decisions, and `predict_topk()`; R gains
   `kogumo_classifier_use()` / `kogumo_classifier_fit()`,
@@ -36,13 +36,17 @@ lockstep features, with independent version numbers.
   increase, class-probability PDP, and reliability plots.
 * Ship a bundled `kogumo-classification` agent skill beside
   `kogumo-regression`, synced into both packages, plus a Python wiring
-  example and an R classification vignette. No classification benchmark
-  claim is made until published checkpoints are evaluated.
-* Reserve separate classification checkpoint repo names,
-  `Nanite-Labs/nanites-kogumo-nano-tabular-classification` and
-  `Nanite-Labs/nanites-kogumo-atto-tabular-classification`, exposed as
-  placeholder config in both languages. Repos are not created or
-  downloadable yet; no default download is wired.
+  example and an R classification vignette. Nano benchmark evidence
+  is pilot only (3 TabArena classification datasets, 30 splits each,
+  model card); full TabArena classification is pending.
+* Wire published nano classification weights as the default download
+  in both languages: separate repo
+  `Nanite-Labs/nanites-kogumo-nano-tabular-classification`, pinned
+  revision f1d69d8, `model.safetensors`, 10-class head. Atto repo
+  name stays placeholder config until its checkpoint publishes.
+  Python output columns are reordered from sdm recipe labels into
+  class-code order; real-checkpoint tests are gated on a cached
+  local file so CI never downloads.
 
 ## 1.6.0
 

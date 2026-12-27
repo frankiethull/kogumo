@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Classification helpers end to end on synthetic data.
 
-Uses StubClassifierBackend because the nano/atto classification
-checkpoints are still in training. When they land, swap the backend
-for ``KogumoClassifier(tier="nano", checkpoint=...)`` and every
-helper below works unchanged. Stub numbers are wiring checks, not
-kogumo performance.
+Uses StubClassifierBackend so the example runs offline with no
+download. Nano classification weights are published; drop the
+backend argument (``KogumoClassifier()``) to use them, every helper
+below works unchanged. Stub numbers are wiring checks, not kogumo
+performance.
 """
 import numpy as np
 
