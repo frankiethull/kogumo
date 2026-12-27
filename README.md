@@ -1,10 +1,14 @@
 # Kogumo: a suite of little Kumo tabular foundation models
 
-Nano-scale tabular foundation models for **regression**, shrunk from NVIDIA's
-KumoTabular down to **0.18M to 3.67M parameters**. Each tier predicts 99
-quantiles of the target in a single in-context forward pass, no per-dataset
-training. Code and checkpoint weights are Apache-2.0. Weights were trained
-from scratch on synthetic data; upstream Kumo weights are not redistributed.
+Nano-scale tabular foundation models for **regression** and
+**classification up to 10 labels**, shrunk from NVIDIA's KumoTabular
+down to **0.18M to 3.67M parameters**. Regression tiers predict 99
+quantiles in a single in-context forward pass, no per-dataset training.
+Nano and atto classification checkpoints are in training; the
+classification helpers ship adapter-first for local checkpoints and
+explicit probability backends. Code and checkpoint weights are
+Apache-2.0. Weights were trained from scratch on synthetic data;
+upstream Kumo weights are not redistributed.
 
 This repository is a metarepo with two implementations:
 
@@ -13,10 +17,11 @@ This repository is a metarepo with two implementations:
   no Python and no reticulate. Complete, parity-tested against Python
   (max quantile difference under 1e-5 per tier).
 
-Both packages expose the same feature surface, including fine-tuning,
-stage-3 diet training on a family of related tables, distillation,
-the post-hoc extensions (conformal calibration, Caruana
-ensemble selection, gated residual boosting), and explainability tools
+Both packages expose the same feature surface, including classification
+calibration and conformal sets, fine-tuning, stage-3 diet training on a
+family of related tables, distillation, the post-hoc extensions
+(conformal calibration, Caruana ensemble selection, gated boosting), and
+explainability tools
 built for context models (query vs context permutation importance,
 PDP/ALE, context influence, local occlusion, calibration reports, with plotnine plots in
 Python and ggplot2 plot methods in R, both optional).
@@ -154,9 +159,64 @@ calibration <- kogumo_calibration(y_test,
 
 Full guide and status: [r/README.md](r/README.md). Worked examples
 ship as vignettes: `vignette("extensions", package = "kogumo")`,
-`vignette("finetune-distill", package = "kogumo")`, and
-`vignette("explainability", package = "kogumo")`, and
+`vignette("finetune-distill", package = "kogumo")`,
+`vignette("explainability", package = "kogumo")`,
+`vignette("classification", package = "kogumo")`, and
 `vignette("diet", package = "kogumo")`.
+
+## Classification: 2 to 10 labels, checkpoints pending
+
+Classification uses the same shrunk Kumo Tabular Small backbone with
+the upstream 10-class head. Binary is K = 2, not a separate API. Nano
+and atto classification checkpoints are still in training, so this
+release ships the full helper surface adapter-first: pass a local
+checkpoint or an explicit probability backend. With neither, fitting
+stops plainly instead of falling back to regression weights. The stub
+backend in examples and tests is a deterministic wiring stand-in; its
+numbers are not kogumo performance.
+
+Planned classification checkpoint repos, separate from regression:
+`Nanite-Labs/nanites-kogumo-nano-tabular-classification` and
+`Nanite-Labs/nanites-kogumo-atto-tabular-classification`. These are
+placeholder names only while training finishes. The repos are not
+created or downloadable yet, and no default download is wired.
+
+Python:
+
+```python
+from kogumo import (CalibratedClassifier, ConformalClassifier,
+                    KogumoClassifier, LogOddsBoostingClassifier,
+                    StubClassifierBackend)
+
+base = KogumoClassifier(backend=StubClassifierBackend())
+calibrated = CalibratedClassifier(base).fit(X_train, y_train)
+proba = calibrated.predict_proba(X_test)       # [n, K], K <= 10
+labels = calibrated.predict(X_test)
+top_labels, top_proba = calibrated.predict_topk(X_test, k=3)
+```
+
+When a checkpoint lands, replace the backend with
+`KogumoClassifier(tier="nano", checkpoint="...")`; every helper works
+unchanged. R mirrors this with `kogumo_classifier_use()`,
+`predict(..., type = "prob")`, `kogumo_predict_topk()`, and
+`weights_path=` for a local safetensors checkpoint.
+
+The helpers include OOF probability calibration (temperature, vector,
+Dirichlet, Platt, isotonic), reliability/ECE/Brier/log-loss reporting,
+Caruana selection by log loss or OvR AUC, APS/RAPS conformal sets,
+binary threshold and decision-curve tools, multiclass expected-cost
+decisions, class weights, prior correction, balanced context,
+permutation importance, class-probability PDP, reliability plots,
+cross-entropy fine-tuning and distillation, and stage-3 diet training
+with mixed donor context and held-table log-loss selection.
+
+Log-odds boosting design, stated plainly: binary uses one logistic
+hgb.cpp booster with base log-odds as offset; multiclass uses one
+logistic booster per class, one-vs-rest, renormalized by softmax. It
+is not a joint softmax booster. Correctors are cross-fitted and the
+gate scores OOF log loss; a closed gate means base predictions alone.
+Runnable wiring example: `python/examples/classification.py`. R:
+`vignette("classification", package = "kogumo")`.
 
 ## Stage-3 diet training: specialize to a family of tables
 
@@ -275,14 +335,16 @@ Worked R version: `vignette("diet", package = "kogumo")`.
 
 ## For agents
 
-This repo ships a usage-facing agent skill,
-[`.agents/skills/kogumo-regression/`](.agents/skills/kogumo-regression/SKILL.md),
-that teaches an agent harness how to solve regression problems with
-kogumo: tier choice, context semantics, honest evaluation, conformal
-intervals, ensembling, gated boosting, fine-tuning and stage-3
-diet limits, and explainability. The same skill ships inside
-both
-installed packages, version-matched to the API. Install it into your project
+This repo ships usage-facing agent skills,
+[`.agents/skills/kogumo-regression/`](.agents/skills/kogumo-regression/SKILL.md)
+and
+[`.agents/skills/kogumo-classification/`](.agents/skills/kogumo-classification/SKILL.md),
+that teach an agent harness how to solve regression and classification
+problems with kogumo: tier and checkpoint status, context semantics,
+honest evaluation, calibration, conformal intervals and sets, ensembling,
+gated boosting, fine-tuning and stage-3 diet limits, and
+explainability. The same skills ship inside both installed packages,
+version-matched to the API. Install it into your project
 once and your harness knows how to use kogumo:
 
 ```python
@@ -323,17 +385,22 @@ plus `.agents/skills/`, no vendor adapter files.
 | calibration report | `calibration_report()` | `kogumo_calibration()` |
 | explainability adapters | `shap_predict_fn()`, sklearn inspection | `kogumo_dalex()`, `kogumo_iml()` (Suggests) |
 | explainability plots | `plot_importance()`, `plot_pdp()`, `plot_ale()`, `plot_calibration()`, `plot_explanation()`, `plot_context_influence()` (plotnine, viz extra) | `plot()` methods on result classes (ggplot2, Suggests) |
-| bundled agent skill | `install_skills()`, `skills_path()` | `kogumo_install_skills()`, `kogumo_skills_path()` |
+| classification use / fit, probabilities, top-k | `KogumoClassifier.use()` / `.fit()`, `.predict_proba()`, `.predict_topk()` | `kogumo_classifier_use()` / `kogumo_classifier_fit()`, `predict(..., type = "prob")`, `kogumo_predict_topk()` |
+| classification calibration and metrics | `CalibratedClassifier`, `classification_metrics()` | `kogumo_calibrate_classifier()`, `kogumo_classification_metrics()` |
+| classification boosting, ensemble, sets | `LogOddsBoostingClassifier`, `CaruanaClassifier`, `ConformalClassifier` | `kogumo_boost_classifier()`, `kogumo_ensemble_classifier()`, `kogumo_conformal_classifier()` |
+| classification training | `finetune_classifier()`, `diet_classifier()` | `kogumo_finetune_classifier()`, `kogumo_diet_classifier()` |
+| bundled agent skills | `install_skills()`, `skills_path()` | `kogumo_install_skills()`, `kogumo_skills_path()` |
 
-One indexing difference to know: quantile column arguments are
-0-based in Python (`lower=9, upper=89` for p10/p90) and 1-based in R
-(`lower = 10, upper = 90`). Defaults already encode this in both.
+Indexing differences to know: quantile column arguments are 0-based in
+Python (`lower=9, upper=89` for p10/p90) and 1-based in R
+(`lower = 10, upper = 90`); classification class codes are likewise
+0-based in Python and 1-based in R. Defaults already encode this.
 
 ## Source and relationship to Kumo
 
 Kogumo is a little sibling of NVIDIA's KumoTabular: same two-stage design
 (interleaved column/row table encoder, in-context transformer, quantile
-head), shrunk to nano scale. Architecture and adapted code come from
+or 10-class classification head), shrunk to nano scale. Architecture and adapted code come from
 [NVIDIA/structured-data-models](https://github.com/NVIDIA/structured-data-models),
 Apache-2.0; see [NOTICE](NOTICE) for attribution and the change list.
 
