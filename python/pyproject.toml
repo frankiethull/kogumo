@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kogumo"
-version = "1.6.0"
-description = "Kogumo: nano-scale tabular foundation models for regression (micro 3.67M to zepto 0.18M params, 99-quantile in-context learning)"
+version = "1.7.0"
+description = "Kogumo: nano-scale tabular foundation models for regression and classification up to 10 labels (micro 3.67M to zepto 0.18M params, in-context learning)"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 authors = [
     {name = "Francis Thomas Hull", email = "frankiethull@proton.me"},
 ]
-keywords = ["tabular", "foundation-model", "regression", "quantiles", "in-context-learning"]
+keywords = ["tabular", "foundation-model", "regression", "classification", "quantiles", "in-context-learning"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
@@ -48,7 +48,15 @@ kogumo = ["skills/**/*.md"]
 
 [tool.cibuildwheel]
 # Compiled hgb.cpp extension: wheels are platform-specific.
-# musllinux skipped (torch has no musllinux wheels to pair with).
+# musllinux, win32, and manylinux_i686 skipped (torch has no wheels for
+# any of them to pair with).
+# Linux image pinned to manylinux_2_28: current scipy and torch wheels are
+# manylinux_2_28, and the default manylinux2014 (glibc 2.17) test container
+# cannot use them, so pip falls back to the scipy sdist and its build fails.
+# Wheels come out tagged manylinux_2_28, matching torch's own floor.
 build = ["cp311-*", "cp312-*", "cp313-*"]
-skip = ["*-musllinux_*"]
+skip = ["*-musllinux_*", "*-win32", "*-manylinux_i686"]
 test-command = "python -c \"from kogumo.hgb import HGBRegressor; import numpy as np; X=np.random.default_rng(0).normal(size=(200,3)); y=X[:,0]*2; m=HGBRegressor(max_iter=10).fit(X,y); assert np.all(np.isfinite(m.predict(X)))\""
+
+[tool.cibuildwheel.linux]
+manylinux-x86_64-image = "manylinux_2_28"
