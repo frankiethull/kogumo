@@ -4,10 +4,13 @@
 \alias{kogumo_model}
 \title{Full kogumo backbone as an R torch nn_module}
 \usage{
-kogumo_model(tier = "zepto")
+kogumo_model(tier = "zepto", num_classes = 0L)
 }
 \arguments{
 \item{tier}{One of \code{kogumo_tiers()}.}
+
+\item{num_classes}{0 for the regression quantile head, 10 for
+the classification head.}
 }
 \value{
 An nn_module.
