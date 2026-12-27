@@ -20,7 +20,7 @@ test_that("kogumo_hgb learns signal with Python-matching defaults", {
   expect_true(sqrt(mean((pred - dat$y)^2)) < 0.35 * sd(dat$y))
   # Defaults mirror Python HGBRegressor: 200 / 0.06 / 31 / 20 / 255.
   expect_identical(
-    fit$params, c(200, 0.06, 31, 20, 0, 255, 0, 0.1, 10, 7))
+    fit$params, c(200, 0.06, 31, 20, 0, 255, 0, 0.1, 10, 7, 0))
   out <- capture.output(print(fit))
   expect_match(out, "200 trees")
 })
