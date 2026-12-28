@@ -4,8 +4,8 @@ A suite of little Kumo tabular foundation models, in pure R.
 
 Six regression tiers, micro (3.67M) to zepto (0.18M), predicting 99
 quantiles in one in-context pass, plus classification helpers for 2 to
-10 labels, nano classification weights published and downloading by
-default, atto in training. Full translation to the
+10 labels, nano and atto classification weights published and
+downloading by default. Full translation to the
 [torch](https://torch.mlverse.org/) package for R, in the style of
 brulee's TabICL and TabPFN ports. **No Python. No reticulate.** Not at
 runtime, not as a fallback.
@@ -39,9 +39,8 @@ Complete and parity-tested against the Python implementation:
 - Classification helpers mirroring Python: calibrated probabilities,
   APS/RAPS conformal sets, gated log-odds boosting, Caruana selection,
   threshold and cost decisions, imbalance tools, explainability, and
-  cross-entropy fine-tuning or diet training. Nano classification
-  weights are published and download by default; atto classification
-  is in training and takes local weights or an explicit backend.
+  cross-entropy fine-tuning or diet training. Nano and atto
+  classification weights are published and download by default.
 
 Parity on a fixed fixture (64 context rows, 16 query rows, 7
 columns, with missing values), max absolute quantile difference
@@ -55,10 +54,10 @@ Regression weights: safetensors files are published on Hugging Face
 for all six tiers (model.safetensors in each Nanite-Labs repo,
 converted from the Python model.pt checkpoints) and are downloaded and
 cached on first use. Pass weights_path only to use a local file
-instead. Nano classification weights are published the same way and
-download by default; atto classification is still in training, so for
-atto pass a local classification safetensors file through
-`weights_path=` or an explicit backend.
+instead. Nano and atto classification weights are published the
+same way and download by default, cached separately from
+regression weights; pass a local classification safetensors file
+through `weights_path=` or an explicit backend to override.
 
 ## Install
 
@@ -312,26 +311,31 @@ mirrors this as `diet_train()` and `KogumoRegressor.diet()`
 with identical defaults, plus a runnable synthetic smoke
 example at `python/examples/diet.py`.
 
-## Classification: 2 to 10 labels, nano published
+## Classification: 2 to 10 labels, nano and atto published
 
 `kogumo_classifier_use()` and `kogumo_classifier_fit()` mirror the
 Python classifier: labeled rows become context, probabilities come back
-as an `[n, K]` matrix in `classes` order, binary is K = 2. Nano
-classification weights are published and download by default; atto
-is still in training and needs `weights_path=` or `backend=`.
+as an `[n, K]` matrix in `classes` order, binary is K = 2. Nano and
+atto classification weights are published and download by default
+(`tier = "atto"` for the smaller checkpoint); `weights_path=` or
+`backend=` override the download.
 `kogumo_stub_backend()` is a deterministic wiring stand-in; its numbers
 are not kogumo performance.
 
 Classification checkpoint repos are separate from regression. Nano
-is live at `Nanite-Labs/nanites-kogumo-nano-tabular-classification`
-(pinned revision, `model.safetensors`, 10-class head). Atto,
-`Nanite-Labs/nanites-kogumo-atto-tabular-classification`, is a
-placeholder name while training finishes.
+and atto are live at
+`Nanite-Labs/nanites-kogumo-nano-tabular-classification` and
+`Nanite-Labs/nanites-kogumo-atto-tabular-classification` (pinned
+revisions, `model.safetensors`, 10-class head).
 
 Nano benchmark evidence is pilot only: 3 TabArena classification
-datasets, 30 splits each, on the model card. The full TabArena
-classification run is pending; do not present the pilot as a full
-benchmark result.
+datasets, 30 splits each, on the model card. Atto benchmark
+evidence is also pilot only: 3 TabArena classification datasets,
+30 splits each, context 4096, 4 estimators (anneal log loss
+0.0283, MIC 0.4543, blood-transfusion AUC about 0.746, 89/90
+paired splits vs RF defaults, model card). The full 38-dataset
+TabArena classification run is pending for both tiers; do not
+present either pilot as a full benchmark result.
 
 ```r
 model <- kogumo_classifier_use(X_train, y_train)  # nano download

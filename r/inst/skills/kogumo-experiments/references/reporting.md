@@ -57,6 +57,6 @@ the facts, compute it and record it, do not type it from memory.
 - State the point prediction scored (median vs mean), the fold
   strategy behind every OOF number, and which rows calibrated
   what.
-- Nano classification evidence is a 3-dataset pilot; atto
-  classification is in training. A loop result on one table is
+- Nano and atto classification evidence is a 3-dataset pilot per
+  tier, not full TabArena. A loop result on one table is
   evidence about that table, not a benchmark claim.

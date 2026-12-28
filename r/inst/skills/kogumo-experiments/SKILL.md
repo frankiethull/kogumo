@@ -1,6 +1,6 @@
 ---
 name: kogumo-experiments
-description: Run a full experiment loop with kogumo in Python or R and report the best experiment: frame the task, lock the validation split, dumb baseline, internal lane (tier sweep, feature-engineering ideas one at a time, self vs hgb gated boosting, tier and boosted ensembles, calibration and conformal intervals or sets) against an external lane of named challengers (ridge, tree ensembles, RealMLP, EBM, TabPFN, TabICLv2, Kumo Tabular Small) under fairness rules, leaderboard, and a facts-backed report. Use when the user wants kogumo configurations compared, a QA or R&D sweep over tiers and setups, or the best kogumo experiment found for a table rather than a single fit. Covers regression (six tiers, 99 quantiles) and classification (2 to 10 labels, nano published, atto in training).
+description: Run a full experiment loop with kogumo in Python or R and report the best experiment: frame the task, lock the validation split, dumb baseline, internal lane (tier sweep, feature-engineering ideas one at a time, self vs hgb gated boosting, tier and boosted ensembles, calibration and conformal intervals or sets) against an external lane of named challengers (ridge, tree ensembles, RealMLP, EBM, TabPFN, TabICLv2, Kumo Tabular Small) under fairness rules, leaderboard, and a facts-backed report. Use when the user wants kogumo configurations compared, a QA or R&D sweep over tiers and setups, or the best kogumo experiment found for a table rather than a single fit. Covers regression (six tiers, 99 quantiles) and classification (2 to 10 labels, nano and atto published).
 ---
 
 # Running the kogumo experiment loop
@@ -27,12 +27,12 @@ Facts that bound the search: regression has six tiers, micro
 (3.67M), nano (2.22M), pico (0.72M), femto (0.40M), atto (0.35M,
 distilled, the recommended starting tier), zepto (0.18M, distilled), each
 predicting 99 quantiles at levels 0.01 to 0.99. Classification
-supports 2 to 10 labels on a 10-class head; nano classification
-weights are published and download by default, atto classification
-is still in training and needs a local checkpoint or an explicit
-backend. Nano classification benchmark evidence is pilot only
-(3 TabArena datasets, 30 splits each); never present it, or stub
-backend numbers, as full benchmark performance. Weights download
+supports 2 to 10 labels on a 10-class head; nano and atto
+classification weights are published and download by default.
+Nano and atto classification benchmark evidence is pilot only
+(3 TabArena datasets, 30 splits each, per tier); never present
+either pilot, or stub backend numbers, as full benchmark
+performance. Weights download
 once from Hugging Face and cache locally; the table itself never
 leaves the machine.
 
@@ -134,8 +134,8 @@ starting configuration (the API default tier is zepto), zepto caps at 8192, the 
 Compare tiers at equal `num_estimators` and seed or the
 comparison is confounded. Record seconds and context rows used;
 a tier that wins by noise at ten times the cost is a tradeoff to
-report, not a winner. Classification: nano is the published tier;
-atto only with a local checkpoint, labeled as such. Sweep context
+report, not a winner. Classification: sweep atto then nano, both
+published and downloading by default. Sweep context
 size and balanced context before reaching for training adapters.
 
 ### 4. Feature engineering, one idea at a time

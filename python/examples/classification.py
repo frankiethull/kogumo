@@ -2,8 +2,9 @@
 """Classification helpers end to end on synthetic data.
 
 Uses StubClassifierBackend so the example runs offline with no
-download. Nano classification weights are published; drop the
-backend argument (``KogumoClassifier()``) to use them, every helper
+download. Nano and atto classification weights are published; drop
+the backend argument (``KogumoClassifier()``, or
+``KogumoClassifier(tier="atto")``) to use them, every helper
 below works unchanged. Stub numbers are wiring checks, not kogumo
 performance.
 """

@@ -1,6 +1,6 @@
 ---
 name: kogumo-classification
-description: Use kogumo classification helpers for tabular binary or multiclass problems with 2 to 10 labels in Python or R, especially calibrated probabilities, prediction sets, cost-sensitive decisions, imbalanced classes, gated log-odds boosting, ensembling, fine-tuning, distillation, or stage-3 diet training. Nano classification weights are published and download by default, atto is in training; never report stub backend numbers or the 3-dataset pilot as full benchmark performance.
+description: Use kogumo classification helpers for tabular binary or multiclass problems with 2 to 10 labels in Python or R, especially calibrated probabilities, prediction sets, cost-sensitive decisions, imbalanced classes, gated log-odds boosting, ensembling, fine-tuning, distillation, or stage-3 diet training. Nano and atto classification weights are published and download by default; never report stub backend numbers or the 3-dataset pilots as full benchmark performance.
 ---
 
 # Solving classification problems with kogumo
@@ -8,25 +8,27 @@ description: Use kogumo classification helpers for tabular binary or multiclass 
 Kogumo classification is the shrunk Kumo Tabular Small design with a
 10-class head. It supports 2 to 10 labels; binary is the K = 2 special
 case, not a separate API. Nano and atto are the classification tiers.
-Nano weights are published and download by default in both
-languages; atto is still in training, so atto needs a local
-checkpoint (`checkpoint=` in Python, `weights_path=` in R) or an
-explicit probability backend, and fitting atto with neither stops
-with a plain checkpoint-pending message. It never falls back to
-regression weights.
+Both are published and download by default in both languages
+(`tier="atto"` / `tier = "atto"` for the smaller checkpoint). A
+local checkpoint (`checkpoint=` in Python, `weights_path=` in R) or
+an explicit probability backend overrides the download. It never
+falls back to regression weights.
 
 `StubClassifierBackend` in Python and `kogumo_stub_backend()` in R are
 deterministic centroid stand-ins for wiring, examples, and tests. Their
 numbers are not kogumo performance and must be labeled that way.
 
-Checkpoint repos are separate from regression. Nano is live at
-`Nanite-Labs/nanites-kogumo-nano-tabular-classification` (pinned
-revision, `model.safetensors`, 10-class head, default download).
-Atto, `Nanite-Labs/nanites-kogumo-atto-tabular-classification`, is a
-placeholder name while training finishes. Nano benchmark evidence
-is pilot only: 3 TabArena classification datasets, 30 splits each,
-model card. Full TabArena classification is pending; never present
-the pilot as a full benchmark result.
+Checkpoint repos are separate from regression. Nano and atto are
+live at `Nanite-Labs/nanites-kogumo-nano-tabular-classification`
+and `Nanite-Labs/nanites-kogumo-atto-tabular-classification`
+(pinned revisions, `model.safetensors`, 10-class head, default
+download, cached separately from regression weights). Nano and
+atto benchmark evidence is pilot only: 3 TabArena classification
+datasets, 30 splits each, per tier, model cards (atto pilot:
+context 4096, 4 estimators, anneal log loss 0.0283, MIC 0.4543,
+blood-transfusion AUC about 0.746, 89/90 paired splits vs RF
+defaults). Full 38-dataset TabArena classification is pending;
+never present either pilot as a full benchmark result.
 
 Read `references/api.md` for the Python and R cheatsheet and
 `references/pitfalls.md` before reporting results.
@@ -51,7 +53,7 @@ Read `references/api.md` for the Python and R cheatsheet and
 normal use. Probabilities are `[n, K]` in `classes_` order in Python
 and `classes` order in R.
 
-Python, published nano weights by default:
+Python, published nano weights by default (`tier="atto"` for atto):
 
 ```python
 from kogumo import KogumoClassifier
@@ -181,5 +183,5 @@ R: `kogumo_importance_classifier()`, `kogumo_pdp_classifier()`,
 - Threshold or cost matrix actually used, with its rationale.
 - Boosting gate verdict and shrinkage, ensemble weights, or conformal
   coverage plus set size when those rungs are used.
-- What was not verified. Nano classification evidence is a
-  3-dataset pilot, not full TabArena; atto weights are unpublished.
+- What was not verified. Nano and atto classification evidence is
+  a 3-dataset pilot per tier, not full TabArena.

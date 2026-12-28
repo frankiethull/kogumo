@@ -16,13 +16,13 @@ predict 99 quantiles (levels 0.01 to 0.99) in a single in-context
 forward pass. Classification uses the upstream 10-class head for 2 to
 10 labels, binary included as K = 2.
 
-- Nano classification weights are published and download by default;
-  atto classification is in training and stays adapter-first. Local
-  checkpoints and explicit probability backends plug into the same
-  helpers; the stub backend is wiring only and its numbers are never
-  performance evidence. Nano benchmark evidence is pilot only (3
-  TabArena classification datasets, 30 splits each); do not present
-  it as a full benchmark result.
+- Nano and atto classification weights are published and download
+  by default. Local checkpoints and explicit probability backends
+  plug into the same helpers; the stub backend is wiring only and
+  its numbers are never performance evidence. Nano and atto
+  benchmark evidence is pilot only (3 TabArena classification
+  datasets, 30 splits each, per tier); do not present either pilot
+  as a full benchmark result.
 - Pretrained. `use()` and `fit()` are the same operation: labeled
   rows become context for in-context learning, no parameters train.
   `use` is the honest verb and leads in docs; `fit` exists for
@@ -31,11 +31,10 @@ forward pass. Classification uses the upstream 10-class head for 2 to
   (0.72M), femto (0.40M), atto (0.35M, distilled, sits between femto
   and zepto), zepto (0.18M, distilled). Checkpoint repos are
   `Nanite-Labs/nanites-kogumo-<tier>-tabular` on Hugging Face.
-  Classification repos are separate from regression. Nano is live at
-  `Nanite-Labs/nanites-kogumo-nano-tabular-classification` (pinned
-  revision in config, default download wired both languages); atto,
-  `Nanite-Labs/nanites-kogumo-atto-tabular-classification`, is a
-  placeholder name until its checkpoint publishes.
+  Classification repos are separate from regression. Nano and atto
+  are live at `Nanite-Labs/nanites-kogumo-<tier>-tabular-classification`
+  (pinned revisions in config, default download wired both
+  languages).
   Verify tier names, sizes, and ids against `python/kogumo/config.py`
   and `r/R/config.R` before writing them anywhere.
 - Code and weights are Apache-2.0. Weights were trained from scratch

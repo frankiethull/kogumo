@@ -1,10 +1,10 @@
 # Classification pitfalls
 
-- **Atto pending means pending.** Nano classification weights are
-  published and download by default; atto is in training and needs a
-  local checkpoint or explicit backend. Stub backend output proves
-  wiring only. Never report it, or the 3-dataset nano pilot, as full
-  kogumo benchmark evidence.
+- **Pilots are pilots.** Nano and atto classification weights are
+  published and download by default. Stub backend output proves
+  wiring only. Never report it, or either 3-dataset pilot, as full
+  kogumo benchmark evidence; full TabArena classification is
+  pending.
 - **More than 10 labels is unsupported.** The classification head caps
   at 10 classes. Do not hide the cap by merging labels without saying
   the task changed, and do not threshold a regression median as a

@@ -41,8 +41,8 @@ reference row, not a lane and not a competitor.
    Edge: if nothing later beats it, the answer is the baseline.
 4. **Tier sweep** (`tier`). Smallest first, equal
    `num_estimators` and seed, seconds recorded. Regression: zepto,
-   atto, femto, pico, nano, micro. Classification: nano (atto only
-   with a local checkpoint, labeled). Edge back: a feature win at
+   atto, femto, pico, nano, micro. Classification: atto, nano
+   (both published). Edge back: a feature win at
    one tier re-checks the neighboring tier.
 5. **Features** (`features`). One idea per experiment against the
    current best: lookup joins as-of prediction time, datetime,
