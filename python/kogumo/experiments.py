@@ -323,10 +323,8 @@ def write_experiment_report(session) -> dict:
     records = _read_records(directory)
     ranked = _ranked(locked, records)
     best = ranked[0] if ranked else None
-    baseline = next(
-        (r for r in records
-         if r["kind"] == "baseline" and r["status"] == "success"),
-        None)
+    baselines = [r for r in ranked if r["kind"] == "baseline"]
+    baseline = baselines[0] if baselines else None
     improvement = None
     if best is not None and baseline is not None:
         if locked["direction"] == "lower":

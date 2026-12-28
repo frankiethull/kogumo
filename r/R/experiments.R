@@ -528,9 +528,7 @@ kogumo_experiment_report <- function(session) {
   failed <- Filter(function(r) !(r$name %in% ranked_names), records)
   best <- if (length(ranked) == 0L) NULL else ranked[[1]]
   baselines <- Filter(
-    function(r) identical(r$kind, "baseline") &&
-      identical(r$status, "success"),
-    records)
+    function(r) identical(r$kind, "baseline"), ranked)
   baseline <- if (length(baselines) == 0L) NULL else baselines[[1]]
   improvement <- NULL
   if (!is.null(best) && !is.null(baseline)) {
