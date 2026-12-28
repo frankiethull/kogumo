@@ -153,6 +153,8 @@ test_that("log-odds boosting gate passes and improves OOF", {
   self_boost <- kogumo_boost_classifier(
     .cls_stub()(dat$X, dat$y), dat$X, dat$y, residual = "self")
   expect_true("boost" %in% names(self_boost$gate))
+  expect_identical(grepl("improves", self_boost$gate$reason),
+                   self_boost$gate$boost)
 })
 
 test_that("hgb classifier binary, offset, parity fixture", {

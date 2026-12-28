@@ -177,6 +177,10 @@ def test_logodds_boosting_self():
     X, y, _ = make(k=2, seed=2)
     model = LogOddsBoostingClassifier(stub(), residual="self").fit(X, y)
     assert "boost" in model.gate_
+    # Reason must agree with the verdict: shrinkage 0 is a refusal
+    # even when softmax(log(p)) differs from p by floating point.
+    assert ("improves" in model.gate_["reason"]) == \
+        model.gate_["boost"]
     assert model.predict_proba(X).shape == (len(y), 2)
 
 

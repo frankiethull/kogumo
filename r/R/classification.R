@@ -1083,7 +1083,7 @@ kogumo_boost_classifier <- function(object, x, y, residual = "hgb",
     base_oof_log_loss = base_loss,
     boosted_oof_log_loss = losses[best],
     shrinkage = chosen,
-    reason = if (losses[best] < base_loss) {
+    reason = if (chosen > 0 && losses[best] < base_loss) {
       "OOF log loss improves"
     } else {
       "no shrinkage beats base OOF log loss; refusing"
