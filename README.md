@@ -337,17 +337,35 @@ Worked R version: `vignette("diet", package = "kogumo")`.
 
 ## For agents
 
-This repo ships usage-facing agent skills,
-[`.agents/skills/kogumo-regression/`](.agents/skills/kogumo-regression/SKILL.md)
-and
-[`.agents/skills/kogumo-classification/`](.agents/skills/kogumo-classification/SKILL.md),
-that teach an agent harness how to solve regression and classification
-problems with kogumo: tier and checkpoint status, context semantics,
-honest evaluation, calibration, conformal intervals and sets, ensembling,
-gated boosting, fine-tuning and stage-3 diet limits, and
-explainability. The same skills ship inside both installed packages,
-version-matched to the API. Install it into your project
-once and your harness knows how to use kogumo:
+This repo ships usage-facing agent skills that teach an agent
+harness (Hermes, Codex, Claude, Muse, OpenCode, or any harness that
+reads the general standard) how to work with kogumo:
+
+- [`.agents/skills/kogumo-regression/`](.agents/skills/kogumo-regression/SKILL.md):
+  solve regression problems, 99 quantiles, conformal intervals.
+- [`.agents/skills/kogumo-classification/`](.agents/skills/kogumo-classification/SKILL.md):
+  solve classification problems up to 10 labels, calibrated
+  probabilities, conformal sets.
+- [`.agents/skills/kogumo-experiments/`](.agents/skills/kogumo-experiments/SKILL.md):
+  run the full experiment loop and report the best experiment:
+  frame the task, lock the validation split, dumb baseline, tier
+  sweep, feature-engineering ideas one at a time, self vs hgb gated
+  boosting, tier and boosted ensembles, calibration and conformal
+  intervals or sets, leaderboard, facts-backed report. The harness
+  behind it (`start_experiment_session()` in Python,
+  `kogumo_experiment_session()` in R) locks the split by
+  fingerprint, refuses records scored on other rows, enforces an
+  optional experiment budget, and generates `leaderboard.md` and
+  `report_facts.json` from the log.
+
+Two ways in. Looking at this repo: tell your agent to read
+[AGENTS.md](AGENTS.md) and `.agents/skills/*/SKILL.md`, then run
+the loop. In your own project: install the package and copy the
+bundled skills in, version-matched to the API:
+
+```bash
+pip install kogumo
+```
 
 ```python
 import kogumo
@@ -358,9 +376,21 @@ kogumo.install_skills()   # copies into ./.agents/skills/
 kogumo::kogumo_install_skills()   # copies into ./.agents/skills/
 ```
 
-Maintainer rules for agents working in this repo live in
-[AGENTS.md](AGENTS.md). One general standard only: root `AGENTS.md`
-plus `.agents/skills/`, no vendor adapter files.
+One-line prompt to paste into an agent:
+
+```text
+Install kogumo (pip install kogumo, or the R package from this
+repo), run install_skills() / kogumo_install_skills() to copy the
+bundled skills into ./.agents/skills/, read the kogumo-experiments
+skill, and run its experiment loop on my table, reporting the best
+experiment from report_facts.json.
+```
+
+Trust, plainly: weights download once from Hugging Face and cache
+locally, inference runs on your machine, and your table never
+leaves it. Maintainer rules for agents working in this repo live
+in [AGENTS.md](AGENTS.md). One general standard only: root
+`AGENTS.md` plus `.agents/skills/`, no vendor adapter files.
 
 ## Python and R parity
 
@@ -391,6 +421,7 @@ plus `.agents/skills/`, no vendor adapter files.
 | classification calibration and metrics | `CalibratedClassifier`, `classification_metrics()` | `kogumo_calibrate_classifier()`, `kogumo_classification_metrics()` |
 | classification boosting, ensemble, sets | `LogOddsBoostingClassifier`, `CaruanaClassifier`, `ConformalClassifier` | `kogumo_boost_classifier()`, `kogumo_ensemble_classifier()`, `kogumo_conformal_classifier()` |
 | classification training | `finetune_classifier()`, `diet_classifier()` | `kogumo_finetune_classifier()`, `kogumo_diet_classifier()` |
+| experiment loop harness | `start_experiment_session()`, `record_experiment()`, `write_experiment_report()` | `kogumo_experiment_session()`, `kogumo_record_experiment()`, `kogumo_experiment_report()` |
 | bundled agent skills | `install_skills()`, `skills_path()` | `kogumo_install_skills()`, `kogumo_skills_path()` |
 
 Indexing differences to know: quantile column arguments are 0-based in

@@ -4,6 +4,36 @@ Python package changes, newest first. The R package records the
 same releases in `r/NEWS.md`; both packages version together in
 lockstep features, with independent version numbers.
 
+## 1.8.0
+
+* Add the experiment loop for agent harnesses, in both languages: a
+  bundled `kogumo-experiments` skill (frame, lock the validation
+  split, dumb baseline, tier sweep, feature-engineering ideas one at
+  a time, self vs hgb gated boosting, tier and boosted ensembles,
+  calibration and conformal intervals or sets, leaderboard,
+  best-experiment report) beside the regression and classification
+  skills, synced into both packages.
+* Add the experiment harness behind it: Python
+  `start_experiment_session()`, `record_experiment()`,
+  `best_experiment()`, `experiment_leaderboard()`,
+  `write_experiment_report()`, `split_fingerprint()`; R
+  `kogumo_experiment_session()` and mirrors. Sessions lock the split
+  by fingerprint in `session.json`, records scored on other rows are
+  refused, an optional experiment budget is enforced, failures stay
+  on the leaderboard, and `leaderboard.md` plus `report_facts.json`
+  are generated from `experiments.jsonl`. One on-disk schema both
+  languages, proven by a shared fixture with byte-identical
+  leaderboard text.
+* Add docs-facts tests keeping skill and README claims (tiers,
+  quantiles, label cap, checkpoint repos, API names in both
+  languages, README install prompt) matched to shipped code, and a
+  repeatable QA scenario for the loop under `qa/`.
+* README agent sections now name the harnesses (Hermes, Codex,
+  Claude, Muse, OpenCode), give a one-line install prompt, and state
+  the trust facts plainly: weights download once and cache locally,
+  the table never leaves the machine. No vendor adapter files; root
+  `AGENTS.md` plus `.agents/skills/` remains the one standard.
+
 ## 1.7.0
 
 * Add classification helpers for 2 to 10 labels in both languages,

@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Experiment harness tests (offline, no checkpoints)."""
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from kogumo import (ExperimentSession, best_experiment,
+                    experiment_leaderboard, record_experiment,
+                    split_fingerprint, start_experiment_session,
+                    write_experiment_report)
+
+FIXTURE = Path(__file__).parent / "fixtures" / "experiment_session"
+
+
+def test_fingerprint_matches_shared_fixture():
+    # Same digest the R mirror produces for these ids; the fixture
+    # session was locked with it.
+    assert split_fingerprint([101, 102, 103, 104]) == \
+        "47bfe0d34ba510c8a641200c705ef441"
+    session = json.loads((FIXTURE / "session.json").read_text())
+    assert session["split_fingerprint"] == \
+        split_fingerprint([101, 102, 103, 104])
+
+
+def test_fixture_leaderboard_and_best():
+    expected = (FIXTURE / "leaderboard.md").read_text()
+    assert experiment_leaderboard(FIXTURE) == expected
+    best = best_experiment(FIXTURE)
+    assert best["name"] == "atto-hgb-boost"
+    assert best["score"] == pytest.approx(57.9)
+
+
+def test_session_loop_and_report(tmp_path):
+    session = start_experiment_session(
+        tmp_path / "run", task="classification", metric="log_loss",
+        validation_ids=["a", "b", "c"], max_experiments=3,
+        steering=["user: costs are asymmetric"])
+    session.record("prior-baseline", kind="baseline", score=0.69,
+                   seconds=0.1)
+    session.record("nano", kind="tier", score=0.41, seconds=9.0,
+                   config={"tier": "nano", "seed": 0},
+                   metrics={"brier": 0.13})
+    session.add_steering("user: try lookup features")
+    facts = session.write_report()
+    assert facts["best"]["name"] == "nano"
+    assert facts["improvement_vs_baseline"] == pytest.approx(0.28)
+    assert facts["n_success"] == 2
+    assert facts["steering"][-1] == "user: try lookup features"
+    on_disk = json.loads(
+        (tmp_path / "run" / "report_facts.json").read_text())
+    assert on_disk["best"]["score"] == pytest.approx(0.41)
+    assert (tmp_path / "run" / "leaderboard.md").is_file()
+    # Reopening by directory works; state lives in the files.
+    assert ExperimentSession(tmp_path / "run").best()["name"] == "nano"
+
+
+def test_record_refusals(tmp_path):
+    session = start_experiment_session(
+        tmp_path / "run", task="regression", metric="rmse",
+        validation_ids=[1, 2, 3], max_experiments=2)
+    session.record("atto", kind="tier", score=10.0)
+    with pytest.raises(ValueError, match="already recorded"):
+        session.record("atto", kind="tier", score=9.0)
+    with pytest.raises(ValueError, match="fingerprint mismatch"):
+        session.record("other-split", kind="tier", score=1.0,
+                       fingerprint=split_fingerprint([9, 9, 9]))
+    with pytest.raises(ValueError, match="finite score"):
+        session.record("no-score", kind="tier")
+    session.record("failed-one", kind="features", status="failed",
+                   note="boom")
+    with pytest.raises(ValueError, match="budget exhausted"):
+        session.record("one-too-many", kind="tier", score=1.0)
+    # Failures stay visible, never rank.
+    board = session.leaderboard()
+    assert "failed-one" in board and "boom" in board
+    assert session.best()["name"] == "atto"
+
+
+def test_start_refusals(tmp_path):
+    with pytest.raises(ValueError, match="exactly one"):
+        start_experiment_session(tmp_path / "x", task="regression",
+                                 metric="rmse")
+    start_experiment_session(tmp_path / "x", task="regression",
+                             metric="rmse", validation_ids=[1])
+    with pytest.raises(FileExistsError):
+        start_experiment_session(tmp_path / "x", task="regression",
+                                 metric="rmse", validation_ids=[1])
+    start_experiment_session(tmp_path / "x", task="regression",
+                             metric="rmse", validation_ids=[2],
+                             overwrite=True)
+
+
+def test_higher_direction_and_functional_api(tmp_path):
+    directory = tmp_path / "auc"
+    start_experiment_session(directory, task="classification",
+                             metric="auc_ovr", direction="higher",
+                             fingerprint=split_fingerprint([1, 2]))
+    record_experiment(directory, "prior", kind="baseline", score=0.5)
+    record_experiment(directory, "nano", kind="tier", score=0.9)
+    facts = write_experiment_report(directory)
+    assert facts["best"]["name"] == "nano"
+    assert facts["improvement_vs_baseline"] == pytest.approx(0.4)
+
+
+def test_fixture_copies_agree_with_r():
+    r_fixture = (Path(__file__).resolve().parents[2] / "r" / "tests" /
+                 "testthat" / "fixtures" / "experiment_session")
+    if not r_fixture.is_dir():
+        pytest.skip("R fixture not present in this install layout")
+    for name in ("session.json", "experiments.jsonl",
+                 "leaderboard.md"):
+        assert (FIXTURE / name).read_bytes() == \
+            (r_fixture / name).read_bytes(), name
+
+
+def test_report_on_copied_fixture(tmp_path):
+    target = tmp_path / "fixture-copy"
+    shutil.copytree(FIXTURE, target)
+    facts = write_experiment_report(target)
+    assert facts["n_experiments"] == 4
+    assert facts["n_failed"] == 1
+    assert facts["failed"][0]["name"] == "broken-features"
+    assert facts["improvement_vs_baseline"] == pytest.approx(4.6)

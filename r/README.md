@@ -77,9 +77,16 @@ remotes::install_local("kogumo/r")
 Requires the torch and safetensors R packages. First use of torch
 downloads libtorch via `torch::install_torch()`.
 
-For agents: this package bundles a usage skill for agent harnesses.
-Run `kogumo_install_skills()` once in your project to copy it into
-`./.agents/skills/`; `kogumo_skills_path()` locates the bundled copy.
+For agents: this package bundles usage skills for agent harnesses
+(Hermes, Codex, Claude, Muse, OpenCode, or any harness that reads
+the general standard): `kogumo-regression`, `kogumo-classification`,
+and `kogumo-experiments`, the full experiment loop (locked split,
+baseline, tier sweep, feature ideas, self vs hgb gated boosting,
+ensembles, conformal, leaderboard, best-experiment report). Run
+`kogumo_install_skills()` once in your project to copy them into
+`./.agents/skills/`; `kogumo_skills_path()` locates the bundled
+copies. Weights download once from Hugging Face and cache locally;
+your table never leaves the machine.
 
 ## Example
 
@@ -427,6 +434,7 @@ Suggests only); the frames stay the source of truth.
 | classification calibration and metrics | `CalibratedClassifier`, `classification_metrics()` | `kogumo_calibrate_classifier()`, `kogumo_classification_metrics()` |
 | classification boosting, ensemble, sets | `LogOddsBoostingClassifier`, `CaruanaClassifier`, `ConformalClassifier` | `kogumo_boost_classifier()`, `kogumo_ensemble_classifier()`, `kogumo_conformal_classifier()` |
 | classification training | `finetune_classifier()`, `diet_classifier()` | `kogumo_finetune_classifier()`, `kogumo_diet_classifier()` |
+| experiment loop harness | `start_experiment_session()`, `record_experiment()`, `write_experiment_report()` | `kogumo_experiment_session()`, `kogumo_record_experiment()`, `kogumo_experiment_report()` |
 | bundled agent skills | `install_skills()`, `skills_path()` | `kogumo_install_skills()`, `kogumo_skills_path()` |
 
 Quantile column arguments are 1-based here (`lower = 10, upper = 90`
