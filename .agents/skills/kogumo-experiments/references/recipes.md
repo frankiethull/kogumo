@@ -282,9 +282,10 @@ kogumo_record_experiment(
   score = rmse(predict(fits$atto, new_data = x_val,
                        type = "median")),
   metrics = list(
-    coverage80 = mean(y_val >= interval[, 1] &
-                      y_val <= interval[, 2]),
-    width80 = mean(interval[, 2] - interval[, 1])),
+    coverage80 = mean(y_val >= interval$.pred_lower &
+                      y_val <= interval$.pred_upper),
+    width80 = mean(interval$.pred_upper -
+                   interval$.pred_lower)),
   config = list(alpha = 0.2, method = "cqr"))
 
 facts <- kogumo_experiment_report(session)

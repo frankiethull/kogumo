@@ -40,7 +40,7 @@ test_that("experiment harness functions named in skill are exported", {
     file.path(kogumo_skills_path(), "kogumo-experiments",
               "references", "recipes.md"), warn = FALSE),
     collapse = "\n")
-  exported <- getExportedNames("kogumo")
+  exported <- getNamespaceExports("kogumo")
   for (name in c("kogumo_experiment_session",
                  "kogumo_record_experiment",
                  "kogumo_split_fingerprint",
