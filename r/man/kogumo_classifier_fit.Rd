@@ -72,7 +72,7 @@ No parameters are trained: labeled rows become context for
 in-context prediction. \code{kogumo_classifier_use()} is the exact
 alias with the honest verb. At most 10 classes; binary is K = 2.
 Nano and atto classification weights download by default from
-\code{Nanite-Labs/nanites-kogumo-<tier>-tabular-classification}
+\verb{Nanite-Labs/nanites-kogumo-<tier>-tabular-classification}
 (pinned revisions, cached separately from regression weights).
 Pass \code{weights_path} (local safetensors) to override the
 download, or \code{backend} (a function
