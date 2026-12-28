@@ -39,8 +39,9 @@ Complete and parity-tested against the Python implementation:
 - Classification helpers mirroring Python: calibrated probabilities,
   APS/RAPS conformal sets, gated log-odds boosting, Caruana selection,
   threshold and cost decisions, imbalance tools, explainability, and
-  cross-entropy fine-tuning or diet training. Checkpoints pending;
-  local weights or an explicit backend plug in when ready.
+  cross-entropy fine-tuning or diet training. Nano classification
+  weights are published and download by default; atto classification
+  is in training and takes local weights or an explicit backend.
 
 Parity on a fixed fixture (64 context rows, 16 query rows, 7
 columns, with missing values), max absolute quantile difference
@@ -54,9 +55,10 @@ Regression weights: safetensors files are published on Hugging Face
 for all six tiers (model.safetensors in each Nanite-Labs repo,
 converted from the Python model.pt checkpoints) and are downloaded and
 cached on first use. Pass weights_path only to use a local file
-instead. Classification weights are not published yet; pass a local
-classification safetensors file through `weights_path=` or an explicit
-backend.
+instead. Nano classification weights are published the same way and
+download by default; atto classification is still in training, so for
+atto pass a local classification safetensors file through
+`weights_path=` or an explicit backend.
 
 ## Install
 

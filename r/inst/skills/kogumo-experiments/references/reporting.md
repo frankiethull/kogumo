@@ -36,6 +36,10 @@ the facts, compute it and record it, do not type it from memory.
   setup as the recommendation.
 - Gate refusals, failed experiments, and zero-weight ensemble
   members are results. Report them in the same table as wins.
+  Gate passed with shrinkage 0 is one of these: the OOF residual
+  correlation was positive but no shrinkage on the grid beat the
+  base score, so the correction is off and the verdict is
+  base-only. Record both numbers; do not iterate the boost.
 - State the point prediction scored (median vs mean), the fold
   strategy behind every OOF number, and which rows calibrated
   what.

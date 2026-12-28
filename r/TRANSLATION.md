@@ -5,15 +5,14 @@ runtime. In the style of brulee's TabICL and TabPFN ports: pretrained
 weights downloaded once, formula and recipe interfaces, predict types
 "numeric" and "quantile", tibble output.
 
-Status: complete. Backbone, recipe, interface, and extensions are
-implemented in native R torch and parity-tested against Python
-(max absolute quantile difference under 1e-5 for every tier on the
-inst/testdata fixture). The inventory below is kept as the record of
-what was translated. Remaining external step: publish
-model.safetensors to each Nanite-Labs Hugging Face repo (conversion
-script in tools/convert_checkpoint.py); until then weights_path
-points at a local file. Fine-tuning stays Python-side; the R package
-is inference only, matching brulee.
+Status: complete, and historical. Backbone, recipe, interface, and
+extensions are implemented in native R torch and parity-tested
+against Python (max absolute quantile difference under 1e-5 for
+every tier on the inst/testdata fixture). The inventory below is
+kept as the record of what was translated; parts of it are stale
+(safetensors are published for all six regression tiers and nano
+classification, and fine-tuning and diet training now exist in R).
+Current facts live in README.md, NEWS.md, and the root AGENTS.md.
 
 ## Source of truth
 

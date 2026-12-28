@@ -46,6 +46,8 @@ test_that("string labels, threshold, and class cap", {
     "2 to 10")
   expect_error(kogumo_classifier_fit(dat$X, dat$y, tier = "atto"),
                "atto is in training")
+  expect_error(kogumo_classifier_fit(dat$X, dat$y, tier = "micro"),
+               "classification tiers are")
 })
 
 test_that("classification HF repos and published tiers", {
@@ -64,6 +66,9 @@ test_that("classification HF repos and published tiers", {
   expect_error(kogumo_download_weights("atto",
                                        task = "classification"),
                "atto is in training")
+  expect_error(kogumo_download_weights("micro",
+                                       task = "classification"),
+               "classification tiers are")
 })
 
 test_that("real nano checkpoint binary and multiclass", {

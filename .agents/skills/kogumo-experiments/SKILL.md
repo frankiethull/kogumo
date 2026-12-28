@@ -23,7 +23,7 @@ single fit instead of a search, use the `kogumo-regression` or
 
 Facts that bound the search: regression has six tiers, micro
 (3.67M), nano (2.22M), pico (0.72M), femto (0.40M), atto (0.35M,
-distilled, the usual default), zepto (0.18M, distilled), each
+distilled, the recommended starting tier), zepto (0.18M, distilled), each
 predicting 99 quantiles at levels 0.01 to 0.99. Classification
 supports 2 to 10 labels on a 10-class head; nano classification
 weights are published and download by default, atto classification
@@ -114,7 +114,7 @@ report that plainly instead of dressing up the best kogumo row.
 Regression: zepto, atto, femto, pico, nano, micro, stopping when
 the budget or the noise floor says stop; atto at
 `num_estimators=8` with context cap 16384 is the recommended
-default configuration, zepto caps at 8192, the rest at 4096.
+starting configuration (the API default tier is zepto), zepto caps at 8192, the rest at 4096.
 Compare tiers at equal `num_estimators` and seed or the
 comparison is confounded. Record seconds and context rows used;
 a tier that wins by noise at ten times the cost is a tradeoff to

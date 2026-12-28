@@ -154,6 +154,9 @@ from kogumo import (CalibratedClassifier, CaruanaClassifier,
                     LogOddsBoostingClassifier, classification_metrics,
                     log_loss, start_experiment_session)
 
+# y_train / y_val are 0-based integer codes here (encode string or
+# 1-based labels first, e.g. with encode_labels); the prior and the
+# conformal coverage indexing below assume that encoding.
 session = start_experiment_session(
     "experiments/cls1", task="classification", metric="log_loss",
     direction="lower", validation_ids=row_ids[val_idx],
@@ -167,8 +170,11 @@ session.record("prior-baseline", kind="baseline",
 nano = KogumoClassifier(tier="nano", num_estimators=8,
                         random_state=0)  # published weights
 proba = nano.use(X_train, y_train).predict_proba(X_val)
+metrics = {k: v for k, v in
+           classification_metrics(y_val, proba).items()
+           if v == v}  # drop NaN (class absent from validation)
 session.record("nano", kind="tier", score=log_loss(y_val, proba),
-               metrics=classification_metrics(y_val, proba),
+               metrics=metrics,
                config={"tier": "nano", "seed": 0})
 
 for label in ("self", "hgb"):

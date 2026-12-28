@@ -750,6 +750,11 @@ kogumo_classifier_fit <- function(x, y, tier = "nano", backend = NULL,
                                   class_weight = NULL,
                                   balanced_context = FALSE,
                                   seed = NULL) {
+  if (!tier %in% c("nano", "atto") && is.null(backend) &&
+      is.null(weights_path)) {
+    stop("classification tiers are c(\"nano\", \"atto\"), got '",
+         tier, "'")
+  }
   x <- as.matrix(x)
   if (!is.numeric(x)) stop("features must be numeric")
   encoded <- kogumo_encode_labels(y)

@@ -71,7 +71,7 @@ preserved in both.
 | ECE | `expected_calibration_error()` | `kogumo_ece()` |
 | OvR AUC | `auc_ovr()` | `kogumo_auc_ovr()` |
 | fit calibrator | `fit_calibrator()` | `kogumo_fit_calibrator()` |
-| apply calibrator | `ProbabilityCalibrator.predict_proba()` | `kogumo_calibrate_proba()` |
+| apply calibrator | `ProbabilityCalibrator.transform()` | `kogumo_calibrate_proba()` |
 | calibrated wrapper | `CalibratedClassifier` | `kogumo_calibrate_classifier()` |
 | reliability plot | `plot_classification_calibration()` | `kogumo_plot_classification_calibration()` |
 

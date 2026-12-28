@@ -84,6 +84,8 @@ def test_classifier_atto_pending_message():
     X, y, _ = make(n=100, k=2)
     with pytest.raises(ValueError, match="atto is in training"):
         KogumoClassifier(tier="atto").fit(X, y)
+    with pytest.raises(ValueError, match="classification tiers are"):
+        KogumoClassifier(tier="micro").fit(X, y)
 
 
 def test_classifier_nano_default_resolves_published_backend():

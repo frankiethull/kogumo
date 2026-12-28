@@ -181,7 +181,7 @@ base residuals, and checks whether the second pass actually
 predicts those residuals out of fold. Boosting a tiny tabular
 foundation model with itself works on iid tables (OOF residual
 correlation +0.10 to +0.34 measured) and fails on temporal regime
-data (correlation -0.34 on SP15 power prices). The correlation is
+data (correlation -0.34 measured on temporal regime data). The correlation is
 the gate that separates the two cases.
 
 ```{r, eval = FALSE}
@@ -360,7 +360,7 @@ tapply(seq_along(y_test), group_test, function(i)
 ```
 
 The top quintile undercovers badly, which is exactly the pattern
-seen on power prices, where the spike regime needs its own
+seen on temporal regime data, where the spike regime needs its own
 correction. `kogumo_conformal_mondrian()` runs CQR separately per
 group, with group edges taken from calibration quantiles of the
 grouping variable; `kogumo_conformal(method = "mondrian")` groups
