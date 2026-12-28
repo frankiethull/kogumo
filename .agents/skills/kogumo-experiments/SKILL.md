@@ -59,7 +59,8 @@ Fixed, because changing them breaks the comparison:
   not an obstacle; do not iterate rounds or override the gate.
 
 Tunable, starting points to A/B on the locked split: tier, context
-size, `num_estimators`, seed, feature set, ensemble members,
+size, `num_estimators`, `oof_num_estimators`, seed, feature set,
+ensemble members,
 calibration method, conformal alpha. Keep a change only when it
 beats the current best by more than noise (see stopping rules).
 
@@ -303,8 +304,10 @@ loop exists to find that out honestly.
 - Best internal and best external separately, with feature
   budget and tuning labels, external skips with reasons, and
   whether the loop was full external-lane or internal-only.
-- Tier, context rows and truncation, `num_estimators`, seed, and
-  seed spread for close calls.
+- Tier, context rows and truncation, `num_estimators`,
+  `oof_num_estimators` (state inherit explicitly when the default
+  held-constant protocol was used), seed, and seed spread for
+  close calls.
 - Feature ideas tried, including failures, one line each.
 - Boosting: self vs hgb, gate verdict, shrinkage, seconds.
 - Ensemble members and weights, fold strategy.

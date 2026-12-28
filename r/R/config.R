@@ -70,3 +70,18 @@ kogumo_config <- function(tier = "micro") {
   cfg$hf_repo <- sprintf("Nanite-Labs/nanites-kogumo-%s-tabular", tier)
   cfg
 }
+
+# Per-tier regression context caps, mirroring Python
+# KogumoRegressor: zepto and atto were benchmarked at larger
+# contexts than the other tiers.
+.kogumo_context_cap <- function(tier, context_size = NULL) {
+  if (!is.null(context_size)) {
+    if (length(context_size) != 1L || !is.numeric(context_size) ||
+        !is.finite(context_size) || context_size < 1 ||
+        context_size != as.integer(context_size)) {
+      stop("context_size must be a positive integer or NULL")
+    }
+    return(as.integer(context_size))
+  }
+  switch(tier, zepto = 8192L, atto = 16384L, 4096L)
+}

@@ -523,3 +523,52 @@ def test_conformal_with_kogumo_regressor(checkpoint):
     assert pred.shape == (16,) and q.shape == (16, 99)
     assert np.isfinite(pred).all()
     assert np.all(lower <= pred) and np.all(pred <= upper)
+
+
+class CountRegressor(BaseEstimator, RegressorMixin):
+    """Predicts column 0 plus a num_estimators-dependent offset."""
+
+    def __init__(self, num_estimators=8):
+        self.num_estimators = num_estimators
+
+    def fit(self, X, y):
+        self.n_features_in_ = np.asarray(X).shape[1]
+        return self
+
+    def predict(self, X):
+        X = np.asarray(X, dtype=np.float64)
+        return X[:, 0] + 0.01 * self.num_estimators
+
+
+def test_boost_oof_num_estimators_default_inherits_and_opt_in():
+    rng = np.random.default_rng(3)
+    X = rng.normal(size=(60, 2))
+    y = X[:, 0] + 2.0 * X[:, 1]
+    residual = ColumnRegressor(column=1, scale=2.0)
+
+    default = ResidualBoostingRegressor(
+        estimator=CountRegressor(num_estimators=8),
+        residual_estimator=residual, cv=3).use(X, y)
+    assert default.num_estimators_ == 8
+    assert default.oof_num_estimators_ == 8
+    assert default.estimator_.num_estimators == 8
+
+    reduced = ResidualBoostingRegressor(
+        estimator=CountRegressor(num_estimators=8),
+        residual_estimator=residual, cv=3,
+        oof_num_estimators=2).use(X, y)
+    assert reduced.num_estimators_ == 8
+    assert reduced.oof_num_estimators_ == 2
+    # Predict path keeps the full count; only base OOF was reduced.
+    assert reduced.estimator_.num_estimators == 8
+    assert clone(reduced).oof_num_estimators == 2
+
+    for bad in (0, -1, 2.5, True, "2"):
+        with pytest.raises(ValueError, match="oof_num_estimators"):
+            ResidualBoostingRegressor(
+                estimator=CountRegressor(), cv=3,
+                oof_num_estimators=bad).use(X, y)
+    with pytest.raises(ValueError, match="num_estimators parameter"):
+        ResidualBoostingRegressor(
+            estimator=ColumnRegressor(), cv=3,
+            oof_num_estimators=2).use(X, y)

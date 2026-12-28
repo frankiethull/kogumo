@@ -12,8 +12,8 @@ file. Weights download from Hugging Face on first use and cache
 locally, as in examples/quickstart.py. To use a local checkpoint
 instead, set the KOGUMO_CHECKPOINT environment variable to its path.
 
-Data is kept small and num_estimators low so this runs on CPU in
-about two minutes. The context-side tools refit a clone per
+Data is kept small so this runs on CPU in about two minutes
+at the recommended 8 estimators. The context-side tools refit a clone per
 permutation and per block, which is where most of the time goes;
 raise n_repeats and n_blocks for real work and expect the runtime to
 grow in proportion.
@@ -53,7 +53,7 @@ print("truth: y = 3*driver + 0.5*weak + noise; correlated and noise "
       "have no direct effect")
 
 model = KogumoRegressor(
-    tier="zepto", num_estimators=4, random_state=0, checkpoint=CHECKPOINT,
+    tier="zepto", num_estimators=8, random_state=0, checkpoint=CHECKPOINT,
 )
 model.use(X_context, y_context)
 pred = model.predict(X_query)

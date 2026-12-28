@@ -16,6 +16,7 @@ kogumo_use(x, ...)
   y,
   tier = "zepto",
   num_estimators = 8L,
+  context_size = NULL,
   weights_path = NULL,
   seed = NULL,
   ...
@@ -26,6 +27,7 @@ kogumo_use(x, ...)
   data,
   tier = "zepto",
   num_estimators = 8L,
+  context_size = NULL,
   weights_path = NULL,
   seed = NULL,
   ...
@@ -43,10 +45,16 @@ kogumo_use(x, ...)
 \item{num_estimators}{Number of ensemble estimators. Each uses a
 different preprocessing option, sign flips, and column order.}
 
+\item{context_size}{Maximum labeled rows kept as context. \code{NULL}
+uses the per-tier cap mirroring Python (zepto 8192, atto 16384,
+others 4096); when data exceeds the cap the most recent rows
+are kept.}
+
 \item{weights_path}{Optional local safetensors file. Default
 downloads and caches from Hugging Face.}
 
-\item{seed}{Optional RNG seed for estimator randomization.}
+\item{seed}{Optional RNG seed for estimator randomization. Stored
+on the fit so OOF refits reuse it.}
 
 \item{formula}{Model formula, for the formula interface.}
 

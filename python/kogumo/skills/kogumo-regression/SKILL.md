@@ -87,7 +87,7 @@ largest tier at a tenth of the size, recommended configuration
 predictions. See `references/tiers.md` for the full table and
 measured benchmark ratios. Context is capped per tier (zepto 8192,
 atto 16384, others 4096; most recent rows kept), overridable in
-Python with `context_size=`. If your training set is far above the
+both languages with `context_size=` / `context_size =`. If your training set is far above the
 cap, order rows so the most relevant or most recent survive, and
 say that truncation happened when you report results.
 

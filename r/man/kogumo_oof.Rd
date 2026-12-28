@@ -12,7 +12,8 @@ kogumo_oof(
   tier = "zepto",
   folds = 5,
   blocked = FALSE,
-  num_estimators = 4,
+  num_estimators = 8,
+  context_size = NULL,
   weights_path = NULL,
   seed = NULL
 )
@@ -34,7 +35,14 @@ the name of the response column in \code{x}.}
 
 \item{blocked}{Contiguous folds in row order instead of shuffled.}
 
-\item{num_estimators}{Estimators per fold refit.}
+\item{num_estimators}{Estimators per fold refit. Default 8,
+matching the \code{kogumo_use()} default, so OOF predictions come
+from the same-size ensemble as prediction. A smaller value is
+an explicit speed approximation: residuals and intervals then
+describe the reduced ensemble, not the deployed one.}
+
+\item{context_size}{Context cap per fold refit, mirroring
+\code{kogumo_use()}. \code{NULL} uses the per-tier cap.}
 
 \item{weights_path}{Optional local safetensors file, passed to
 every fold refit. Default downloads and caches from Hugging

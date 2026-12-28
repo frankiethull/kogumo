@@ -142,8 +142,19 @@ boosted                      # print verdict explains refusal
 predict(boosted, new_data = test, type = "median")
 
 oof <- kogumo_oof(y ~ ., data = train, tier = "atto",
-                  folds = 5, blocked = TRUE)   # honest OOF frame
+                  folds = 5, blocked = TRUE,
+                  num_estimators = 8)   # honest OOF frame, default 8
 ```
+
+Boosting OOF estimators are held constant by default in both
+languages: `oof_num_estimators=None` (Python) /
+`oof_num_estimators = NULL` (R) inherits the fit count. A smaller
+value is an explicit speed approximation for the base OOF pass
+only, recorded on the fit (`oof_num_estimators_` /
+`oof_num_estimators`); residuals, gate, and shrinkage then describe
+the reduced predictor while prediction keeps the full count.
+Evidence covers the hgb corrector only. Report both counts
+whenever the opt-in is used.
 
 Low-level cores: `caruana`, `boost_gate`, `boost_shrinkage`
 (Python); `kogumo_caruana`, `kogumo_boost_gate`,

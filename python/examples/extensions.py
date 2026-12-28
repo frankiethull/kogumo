@@ -19,8 +19,8 @@ The functional core (conformal_cqr, caruana, boost_gate, and
 friends) is shown at the end for when you already have OOF
 predictions or quantile matrices of your own.
 
-Data is kept small and num_estimators low so this runs on CPU in a
-couple of minutes. Raise both for real work.
+Data is kept small so this runs on CPU in a couple of minutes
+at the recommended 8 estimators.
 """
 import os
 
@@ -42,7 +42,7 @@ CHECKPOINT = os.environ.get("KOGUMO_CHECKPOINT") or None
 
 def make_kogumo(context_size=None):
     return KogumoRegressor(
-        tier="zepto", num_estimators=4, context_size=context_size,
+        tier="zepto", num_estimators=8, context_size=context_size,
         random_state=0, checkpoint=CHECKPOINT,
     )
 

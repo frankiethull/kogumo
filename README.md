@@ -405,7 +405,7 @@ in [AGENTS.md](AGENTS.md). One general standard only: root
 | conformal, readable | `ConformalRegressor` | `kogumo_conformal()` |
 | ensemble, readable | `CaruanaEnsemble` | `kogumo_ensemble()` |
 | boosting, readable | `ResidualBoostingRegressor` | `kogumo_boost()` |
-| out-of-fold predictions | `cv=` on the wrappers | `kogumo_oof()` |
+| out-of-fold predictions | `cv=` on the wrappers, inherits estimator count | `kogumo_oof()`, default 8 estimators |
 | conformal core (CQR + Mondrian) | `conformal_cqr()`, `conformal_mondrian()` | `kogumo_conformal_cqr()`, `kogumo_conformal_mondrian()` |
 | Caruana core | `caruana()` | `kogumo_caruana()` |
 | boosting core (gate + shrinkage) | `boost_gate()`, `boost_shrinkage()` | `kogumo_boost_gate()`, `kogumo_boost_shrinkage()` |
