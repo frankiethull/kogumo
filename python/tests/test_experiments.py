@@ -143,7 +143,7 @@ def test_report_on_copied_fixture(tmp_path):
     target = tmp_path / "fixture-copy"
     shutil.copytree(FIXTURE, target)
     facts = write_experiment_report(target)
-    assert facts["n_experiments"] == 4
-    assert facts["n_failed"] == 1
+    assert facts["n_experiments"] == 6
+    assert facts["n_failed"] == 2
     assert facts["failed"][0]["name"] == "broken-features"
     assert facts["improvement_vs_baseline"] == pytest.approx(4.6)

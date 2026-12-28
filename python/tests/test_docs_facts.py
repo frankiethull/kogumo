@@ -97,10 +97,22 @@ def test_python_api_names_in_skills_exist():
     missing = {name for name in imported
                if name not in kogumo.__all__}
     assert not missing, missing
-    # Backticked CamelCase estimator names must be real exports.
+    # Backticked CamelCase estimator names must be real exports,
+    # except named external-lane challengers, which are other
+    # packages' estimators by design.
+    external_names = {
+        "HistGradientBoostingRegressor",
+        "HistGradientBoostingClassifier",
+        "RealMLP_TD_Regressor", "RealMLP_TD_Classifier",
+        "ExplainableBoostingRegressor",
+        "ExplainableBoostingClassifier",
+        "TabPFNRegressor", "TabPFNClassifier",
+        "TabICLRegressor", "TabICLClassifier",
+    }
     named = set(re.findall(r"`([A-Z][A-Za-z]+(?:Regressor|Classifier|"
                            r"Ensemble|Session|Backend))`", text))
-    assert named <= set(kogumo.__all__), named - set(kogumo.__all__)
+    assert named - external_names <= set(kogumo.__all__), \
+        named - external_names - set(kogumo.__all__)
 
 
 def test_experiment_harness_names_exist_both_languages():
