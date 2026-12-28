@@ -4,8 +4,8 @@
 # (converted from the Python model.pt; see TRANSLATION.md). Downloaded
 # once, cached under tools::R_user_dir. No Python involved.
 # Classification weights cache separately from regression weights of
-# the same tier; nano classification is pinned to a published
-# revision, atto classification is not published yet.
+# the same tier; nano and atto classification are pinned to
+# published revisions.
 
 .kogumo_cache_dir <- function() {
   dir <- tools::R_user_dir("kogumo", which = "cache")
@@ -37,9 +37,8 @@ kogumo_weights_available <- function(tier = "zepto",
 
 #' Download kogumo weights as safetensors from Hugging Face
 #'
-#' Classification downloads exist for nano only (pinned revision);
-#' atto classification weights are in training and stop with a
-#' plain message. Classification and regression weights cache in
+#' Classification downloads exist for nano and atto (pinned
+#' revisions). Classification and regression weights cache in
 #' separate files.
 #' @param tier One of `kogumo_tiers()`.
 #' @param overwrite Re-download even if cached.
@@ -58,9 +57,8 @@ kogumo_download_weights <- function(tier = "zepto", overwrite = FALSE,
   }
   if (task == "classification" && !cfg$classification_published) {
     stop("no published classification checkpoint for '", tier,
-         "' yet (atto is in training; planned repo ",
-         cfg$hf_classification_repo, " is a placeholder): pass ",
-         "weights_path = <local safetensors> or use tier = \"nano\"")
+         "': classification tiers are nano and atto, both ",
+         "published and downloading by default")
   }
   dest <- .kogumo_weights_path(tier, task)
   if (file.exists(dest) && !overwrite) return(invisible(dest))

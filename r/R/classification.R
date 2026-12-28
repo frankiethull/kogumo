@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Classification helpers for kogumo, up to 10 labels. Same shrunk
 # Kumo Tabular Small backbone as regression with the upstream
-# 10-class head; binary is the K = 2 special case. Nano
-# classification weights are published and download by default;
-# atto is in training and stays adapter-first: a local safetensors
-# checkpoint or an injected
-# backend function plugs in when they land, and
-# kogumo_stub_backend() keeps every helper testable meanwhile.
+# 10-class head; binary is the K = 2 special case. Nano and atto
+# classification weights are published and download by default; a
+# local safetensors checkpoint or an injected backend function
+# plugs into the same helpers, and kogumo_stub_backend() keeps
+# every helper testable offline.
 #
 # The helper surface mirrors regression, translated: quantiles
 # become calibrated probabilities, pinball becomes log loss (Brier
@@ -716,10 +715,11 @@ kogumo_stub_backend <- function(temperature = 1) {
 #' No parameters are trained: labeled rows become context for
 #' in-context prediction. `kogumo_classifier_use()` is the exact
 #' alias with the honest verb. At most 10 classes; binary is K = 2.
-#' Nano classification weights download by default from
-#' `Nanite-Labs/nanites-kogumo-nano-tabular-classification` (pinned
-#' revision, cached). Atto is in training: pass `weights_path`
-#' (local safetensors) or `backend` (a function
+#' Nano and atto classification weights download by default from
+#' `Nanite-Labs/nanites-kogumo-<tier>-tabular-classification`
+#' (pinned revisions, cached separately from regression weights).
+#' Pass `weights_path` (local safetensors) to override the
+#' download, or `backend` (a function
 #' `function(x_context, codes, x_query)` returning probabilities;
 #' `kogumo_stub_backend()` for wiring and tests).
 #'
@@ -728,7 +728,7 @@ kogumo_stub_backend <- function(temperature = 1) {
 #' @param tier `"nano"` or `"atto"`.
 #' @param backend Backend function or NULL.
 #' @param weights_path Local classification safetensors file.
-#'   Overrides the nano download; required for atto.
+#'   Overrides the tier download.
 #' @param num_estimators Recipe estimators (checkpoint backend).
 #' @param context_size Context row cap; most recent rows kept, or
 #'   class-balanced with `balanced_context = TRUE`.
@@ -784,15 +784,13 @@ kogumo_classifier_fit <- function(x, y, tier = "nano", backend = NULL,
   if (is.null(backend)) {
     cfg <- kogumo_config(tier)
     if (is.null(weights_path) && !cfg$classification_published) {
-      planned <- cfg$hf_classification_repo
-      if (is.na(planned)) planned <- "nano/atto"
       stop("no published classification checkpoint for '", tier,
-           "' yet (atto is in training; planned repo ", planned,
-           " is a placeholder, not downloadable): pass ",
+           "': classification tiers are nano and atto, both ",
+           "published and downloading by default; pass ",
            "weights_path = <local safetensors> or ",
            "backend = <function> ",
-           "(kogumo_stub_backend() for wiring/tests), or use ",
-           "tier = \"nano\" for the published checkpoint")
+           "(kogumo_stub_backend() for wiring/tests) for a ",
+           "custom checkpoint")
     }
     backend <- .kogumo_checkpoint_backend(
       tier, weights_path, num_estimators, seed)

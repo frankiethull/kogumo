@@ -17,8 +17,8 @@ quantiles (user decision):
 Classification uses the same backbone with the upstream 10-class
 head (num_classes=10, upstream model.py:166-167) in
 ``NanoKumoClassifier`` below; binary is the K=2 special case and the
-public API caps K at 10. Nano classification weights are published
-on Hugging Face and download by default; atto remains in training.
+public API caps K at 10. Nano and atto classification weights are
+published on Hugging Face and download by default.
 """
 from __future__ import annotations
 
@@ -309,20 +309,21 @@ class NanoKumoClassifier(ICLModel):
     ) -> "NanoKumoClassifier":
         """Load published classification weights from Hugging Face.
 
-        Defaults to the nano classification repo at its pinned
+        Defaults to the tier's classification repo at its pinned
         revision, ``model.safetensors`` (exact float32 mirror of
-        ``model.pt``; both filenames load). Atto classification
-        weights are not published yet, so no default exists for it.
+        ``model.pt``; both filenames load). Nano and atto are both
+        published.
         """
         if repo_id is None:
-            repo_id = HF_CLASSIFICATION_REPOS[config]
-            if revision is None:
-                revision = HF_CLASSIFICATION_REVISIONS.get(config)
-            if revision is None:
+            if config not in HF_CLASSIFICATION_REVISIONS:
                 raise ValueError(
                     f"no published classification checkpoint for "
-                    f"{config!r} yet (planned repo {repo_id}); pass "
-                    "checkpoint=<local file> or wait for publication")
+                    f"{config!r}: classification tiers are 'nano' "
+                    "and 'atto', both published; pass repo_id= for "
+                    "a custom checkpoint repo")
+            repo_id = HF_CLASSIFICATION_REPOS[config]
+            if revision is None:
+                revision = HF_CLASSIFICATION_REVISIONS[config]
         path = _hf_download(repo_id, filename, revision, local_only)
         _, metadata = _load_checkpoint_state(path)
         cfg = metadata.get("config") or config
