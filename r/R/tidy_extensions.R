@@ -217,7 +217,7 @@
 #' split.
 #'
 #' @param x A formula (with `data`), or a data frame or matrix of
-#'   numeric features.
+#'   numeric features. For the print method, a `kogumo_oof` frame.
 #' @param y Numeric response vector when `x` is not a formula, or
 #'   the name of the response column in `x`.
 #' @param data Data frame for the formula interface.
@@ -271,6 +271,7 @@ kogumo_oof <- function(x, y = NULL, data = NULL, tier = "zepto",
   })
 }
 
+#' @param ... Unused.
 #' @rdname kogumo_oof
 #' @export
 print.kogumo_oof <- function(x, ...) {
@@ -330,7 +331,8 @@ print.kogumo_oof <- function(x, ...) {
 #' a plain shuffle; for temporal data supply `calibration` from a
 #' period that resembles the period being predicted.
 #'
-#' @param object A `kogumo_fit` object.
+#' @param object A `kogumo_fit` object. For the predict and print
+#'   methods, a `kogumo_conformal` object.
 #' @param calibration Calibration data frame or matrix, or `NULL`
 #'   to split the stored context (see Details).
 #' @param y Calibration response: numeric vector, or the name of
@@ -456,7 +458,6 @@ kogumo_conformal <- function(object, calibration = NULL, y = NULL,
 #' other columns are the base fit's, so monotonicity across those
 #' two columns is not guaranteed when the correction is large.
 #'
-#' @param object A `kogumo_conformal` object.
 #' @param new_data Data frame or matrix of query features.
 #' @param type `"interval"`, `"numeric"`, `"median"`, or
 #'   `"quantile"`.
@@ -493,6 +494,8 @@ predict.kogumo_conformal <- function(object, new_data,
   ))
 }
 
+#' @param x A `kogumo_conformal` object.
+#' @param ... Unused.
 #' @rdname kogumo_conformal
 #' @export
 print.kogumo_conformal <- function(x, ...) {
@@ -664,6 +667,8 @@ predict.kogumo_ensemble <- function(object, new_data,
   out
 }
 
+#' @param x A `kogumo_ensemble` object.
+#' @param ... Unused.
 #' @rdname kogumo_ensemble
 #' @export
 print.kogumo_ensemble <- function(x, ...) {
@@ -693,7 +698,8 @@ print.kogumo_ensemble <- function(x, ...) {
 #' prediction adds `shrinkage` times its median. Otherwise
 #' `residual_fit` is `NULL` and prediction is the base fit alone.
 #'
-#' @param object A `kogumo_fit` object, the base model.
+#' @param object A `kogumo_fit` object, the base model. For the
+#'   predict and print methods, a `kogumo_boost` object.
 #' @param data Data frame or matrix the OOF passes run on. Default
 #'   is the fit's stored context.
 #' @param y Response vector, or the name of the response column in
@@ -813,7 +819,6 @@ kogumo_boost <- function(object, data = NULL, y = NULL, folds = 5,
 #' boosting was refused. For `type = "numeric"` the base term is
 #' the quantile mean and the residual term is still its median.
 #'
-#' @param object A `kogumo_boost` object.
 #' @param new_data Data frame or matrix of query features, in the
 #'   shape the base fit accepts.
 #' @param type `"numeric"` or `"median"`.
@@ -841,6 +846,8 @@ predict.kogumo_boost <- function(object, new_data,
   base_pred + object$shrinkage * resid_pred
 }
 
+#' @param x A `kogumo_boost` object.
+#' @param ... Unused.
 #' @rdname kogumo_boost
 #' @export
 print.kogumo_boost <- function(x, ...) {

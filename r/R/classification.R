@@ -750,6 +750,11 @@ kogumo_classifier_fit <- function(x, y, tier = "nano", backend = NULL,
                                   class_weight = NULL,
                                   balanced_context = FALSE,
                                   seed = NULL) {
+  if (!tier %in% c("nano", "atto") && is.null(backend) &&
+      is.null(weights_path)) {
+    stop("classification tiers are c(\"nano\", \"atto\"), got '",
+         tier, "'")
+  }
   x <- as.matrix(x)
   if (!is.numeric(x)) stop("features must be numeric")
   encoded <- kogumo_encode_labels(y)
@@ -1078,7 +1083,7 @@ kogumo_boost_classifier <- function(object, x, y, residual = "hgb",
     base_oof_log_loss = base_loss,
     boosted_oof_log_loss = losses[best],
     shrinkage = chosen,
-    reason = if (losses[best] < base_loss) {
+    reason = if (chosen > 0 && losses[best] < base_loss) {
       "OOF log loss improves"
     } else {
       "no shrinkage beats base OOF log loss; refusing"

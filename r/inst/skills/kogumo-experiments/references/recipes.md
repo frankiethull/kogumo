@@ -57,14 +57,51 @@ def timed(name, kind, make_pred, config):
     return pred
 
 
-# Baseline first, same validation rows as everything else.
+# Dumb baseline first, same validation rows as everything else.
+# It is the reference, not a competitor.
 timed("median-baseline", "baseline",
       lambda: np.full(len(y_val), np.median(y_train)),
       {"estimator": "median"})
+
+# External lane, kind="external": ridge is a challenger, not a
+# baseline. Same locked rows, preprocessing fit on train only,
+# feature budget and tuning label recorded. See
+# references/external.md for the full menu and licenses.
 ridge = make_pipeline(StandardScaler(), Ridge())
-timed("ridge-baseline", "baseline",
+timed("ridge-external", "external",
       lambda: ridge.fit(X_train, y_train).predict(X_val),
-      {"estimator": "ridge"})
+      {"estimator": "ridge", "features": "same as internal",
+       "tuning": "default alpha, untuned"})
+from sklearn.ensemble import HistGradientBoostingRegressor
+hgb_ext = HistGradientBoostingRegressor(random_state=0)
+timed("hgb-external", "external",
+      lambda: hgb_ext.fit(X_train, y_train).predict(X_val),
+      {"estimator": "HistGradientBoostingRegressor",
+       "features": "same as internal",
+       "tuning": "library defaults, untuned"})
+
+# Foundation-model challenger pattern (TabICLv2 shown; TabPFN and
+# Kumo Tabular Small follow the same shape). Import guard plus a
+# recorded skip: never install or download weights without user
+# approval. Verified import and constructor only; check the
+# installed version's docs and weight license before running.
+try:
+    from tabicl import TabICLRegressor
+except ImportError:
+    session.record(
+        "tabicl-external", kind="external", status="failed",
+        note="skipped: tabicl not installed, install not approved",
+        config={"estimator": "TabICLRegressor",
+                "weights": "BSD-3-Clause checkpoints, "
+                           "download on first use"})
+else:
+    tabicl = TabICLRegressor()
+    timed("tabicl-external", "external",
+          lambda: tabicl.fit(X_train, y_train).predict(X_val),
+          {"estimator": "TabICLRegressor",
+           "features": "same as internal",
+           "tuning": "pretrained, untuned",
+           "weights": "TabICLv2 default checkpoint, BSD-3-Clause"})
 
 # Tier sweep, smallest first, equal estimators and seed.
 for tier in ("zepto", "atto", "nano", "micro"):
@@ -92,6 +129,11 @@ for label, residual in (("self", None), ("hgb", "hgb")):
                 "shrinkage": float(boosted.shrinkage_)})
 
 # Ensemble: tiers plus boosted member plus ridge, Caruana on OOF.
+# Budget warning: a boosted member inside Caruana multiplies cost
+# (ensemble folds x boost folds x estimators); measured about
+# 16 minutes for this node alone on a contended CPU at n_train=900,
+# and the weights can still collapse to one member. On a tight
+# budget, drop the boosted member first and keep the tiers.
 ensemble = CaruanaEnsemble(
     [("atto", KogumoRegressor(tier="atto", num_estimators=8,
                               random_state=0)),
@@ -113,7 +155,10 @@ session.record(
                         for k, v in ensemble.weights_.items()}})
 
 # Conformal intervals on the winning setup, calibration held out
-# inside the wrapper, coverage and width on validation.
+# inside the wrapper, coverage and width on validation. The
+# wrapper shuffles its calibration split: for temporal or grouped
+# data use conformal_cqr() on an explicit calibration block
+# instead.
 conformal = ConformalRegressor(
     estimator=KogumoRegressor(tier="atto", num_estimators=8,
                               random_state=0),
@@ -129,7 +174,10 @@ session.record(
 
 facts = session.write_report()
 print(session.leaderboard())
-print("best:", facts["best"]["name"],
+print("best internal:", facts["best_internal"]["name"],
+      "best external:",
+      facts["best_external"]["name"]
+      if facts["best_external"] else None,
       "improvement vs baseline:",
       facts["improvement_vs_baseline"])
 # Only now: score the winning setup once on the locked test rows.
@@ -154,6 +202,9 @@ from kogumo import (CalibratedClassifier, CaruanaClassifier,
                     LogOddsBoostingClassifier, classification_metrics,
                     log_loss, start_experiment_session)
 
+# y_train / y_val are 0-based integer codes here (encode string or
+# 1-based labels first, e.g. with encode_labels); the prior and the
+# conformal coverage indexing below assume that encoding.
 session = start_experiment_session(
     "experiments/cls1", task="classification", metric="log_loss",
     direction="lower", validation_ids=row_ids[val_idx],
@@ -164,11 +215,29 @@ prior = prior / prior.sum()
 session.record("prior-baseline", kind="baseline",
                score=log_loss(y_val, np.tile(prior, (len(y_val), 1))))
 
+# External lane: logistic regression is a challenger, not a
+# baseline. Same rows, scaler fit on train only.
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+logit = make_pipeline(StandardScaler(),
+                      LogisticRegression(max_iter=1000))
+logit.fit(X_train, y_train)
+session.record(
+    "logistic-external", kind="external",
+    score=log_loss(y_val, logit.predict_proba(X_val)),
+    config={"estimator": "LogisticRegression",
+            "features": "same as internal",
+            "tuning": "default C, untuned"})
+
 nano = KogumoClassifier(tier="nano", num_estimators=8,
                         random_state=0)  # published weights
 proba = nano.use(X_train, y_train).predict_proba(X_val)
+metrics = {k: v for k, v in
+           classification_metrics(y_val, proba).items()
+           if v == v}  # drop NaN (class absent from validation)
 session.record("nano", kind="tier", score=log_loss(y_val, proba),
-               metrics=classification_metrics(y_val, proba),
+               metrics=metrics,
                config={"tier": "nano", "seed": 0})
 
 for label in ("self", "hgb"):
@@ -288,9 +357,33 @@ kogumo_record_experiment(
                    interval$.pred_lower)),
   config = list(alpha = 0.2, method = "cqr"))
 
+# External lane in R: glmnet ridge/logistic and ranger are
+# challengers (kind = "external"), never baseline rows. Guard on
+# availability and record the skip; never install without user
+# approval. Pattern only: adapt the fit/predict calls to the
+# installed package version.
+if (requireNamespace("glmnet", quietly = TRUE)) {
+  ridge_fit <- glmnet::glmnet(x_train, y_train, alpha = 0)
+  pred <- as.numeric(predict(ridge_fit, newx = x_val,
+                             s = 0.01))
+  kogumo_record_experiment(
+    session, "ridge-external", kind = "external",
+    score = rmse(pred),
+    config = list(estimator = "glmnet ridge",
+                  features = "same as internal",
+                  tuning = "fixed lambda, untuned"))
+} else {
+  kogumo_record_experiment(
+    session, "ridge-external", kind = "external",
+    status = "failed",
+    note = "skipped: glmnet not installed, install not approved",
+    config = list(estimator = "glmnet ridge"))
+}
+
 facts <- kogumo_experiment_report(session)
 cat(kogumo_experiment_leaderboard(session))
-facts$best$name
+facts$best_internal$name
+facts$best_external$name
 ```
 
 R classification mirrors the Python loop with

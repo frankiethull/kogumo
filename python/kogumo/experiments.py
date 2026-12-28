@@ -35,6 +35,13 @@ LEADERBOARD_FILE = "leaderboard.md"
 REPORT_FILE = "report_facts.json"
 
 _TASKS = ("regression", "classification")
+# Lane kinds. The dumb baseline (kind "baseline") is the reference,
+# not a competitor. Internal kinds are kogumo setups; external
+# challengers (ridge, trees, other foundation models) record as
+# kind "external" so best-internal vs best-external is mechanical.
+INTERNAL_KINDS = ("tier", "features", "boost", "ensemble",
+                  "conformal", "calibration")
+EXTERNAL_KIND = "external"
 _DIRECTIONS = ("lower", "higher")
 _STATUSES = ("success", "failed")
 
@@ -331,6 +338,18 @@ def write_experiment_report(session) -> dict:
             improvement = baseline["score"] - best["score"]
         else:
             improvement = best["score"] - baseline["score"]
+    internal = [r for r in ranked if r["kind"] in INTERNAL_KINDS]
+    external = [r for r in ranked if r["kind"] == EXTERNAL_KIND]
+    best_internal = internal[0] if internal else None
+    best_external = external[0] if external else None
+    improvement_external = None
+    if best_internal is not None and best_external is not None:
+        if locked["direction"] == "lower":
+            improvement_external = (best_internal["score"]
+                                    - best_external["score"])
+        else:
+            improvement_external = (best_external["score"]
+                                    - best_internal["score"])
     facts = {
         "schema_version": SCHEMA_VERSION,
         "task": locked["task"],
@@ -346,6 +365,9 @@ def write_experiment_report(session) -> dict:
         "baseline": baseline,
         "best": best,
         "improvement_vs_baseline": improvement,
+        "best_internal": best_internal,
+        "best_external": best_external,
+        "improvement_external_vs_internal": improvement_external,
         "leaderboard": [
             {"rank": rank, "name": r["name"], "kind": r["kind"],
              "score": r["score"], "seconds": r.get("seconds")}

@@ -1296,8 +1296,9 @@ class LogOddsBoostingClassifier(_ClassifierWrapper):
             "base_oof_log_loss": float(base_loss),
             "boosted_oof_log_loss": float(losses[best]),
             "shrinkage": self.shrinkage_,
-            "reason": ("OOF log loss improves" if losses[best]
-                       < base_loss else
+            "reason": ("OOF log loss improves"
+                       if self.shrinkage_ > 0
+                       and losses[best] < base_loss else
                        "no shrinkage beats base OOF log loss; refusing"),
         }
         if not self.gate_["boost"]:

@@ -46,6 +46,8 @@ test_that("string labels, threshold, and class cap", {
     "2 to 10")
   expect_error(kogumo_classifier_fit(dat$X, dat$y, tier = "atto"),
                "atto is in training")
+  expect_error(kogumo_classifier_fit(dat$X, dat$y, tier = "micro"),
+               "classification tiers are")
 })
 
 test_that("classification HF repos and published tiers", {
@@ -64,6 +66,9 @@ test_that("classification HF repos and published tiers", {
   expect_error(kogumo_download_weights("atto",
                                        task = "classification"),
                "atto is in training")
+  expect_error(kogumo_download_weights("micro",
+                                       task = "classification"),
+               "classification tiers are")
 })
 
 test_that("real nano checkpoint binary and multiclass", {
@@ -148,6 +153,8 @@ test_that("log-odds boosting gate passes and improves OOF", {
   self_boost <- kogumo_boost_classifier(
     .cls_stub()(dat$X, dat$y), dat$X, dat$y, residual = "self")
   expect_true("boost" %in% names(self_boost$gate))
+  expect_identical(grepl("improves", self_boost$gate$reason),
+                   self_boost$gate$boost)
 })
 
 test_that("hgb classifier binary, offset, parity fixture", {
@@ -241,6 +248,7 @@ test_that("explainability frames", {
 
 test_that("finetune and diet classifier tiny torch paths", {
   skip_if_not_installed("torch")
+  skip_if_no_torch_backend()
   dat <- .cls_make(n = 240, k = 3, seed = 3, d = 4)
   model <- kogumo_classifier_model("atto")
   out <- kogumo_finetune_classifier(

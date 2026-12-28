@@ -4,6 +4,50 @@ Python package changes, newest first. The R package records the
 same releases in `r/NEWS.md`; both packages version together in
 lockstep features, with independent version numbers.
 
+## 1.8.1
+
+* Experiment loop gains a fair external lane, both languages:
+  ridge/logistic move out of the dumb baseline (median/mean or
+  prior, now purely the reference) into kind `external`, alongside
+  a named challenger menu with per-model licenses (tree ensembles,
+  Cubist, RealMLP, EBM, AutoGluon, TabPFN, TabICLv2, Kumo Tabular
+  Small) and fairness rules (same locked split, same or declared
+  feature budget, tuning counted and labeled, skips recorded, no
+  heavy install or weight download without user approval). The
+  harness reports `best_internal`, `best_external`, and
+  `improvement_external_vs_internal` in `report_facts.json`.
+  No external package becomes a dependency.
+* Cleanup after the classification and experiment-loop merges, both
+  languages: regenerate the R man pages and NAMESPACE with
+  roxygen2 8.1.2 (the package config version; the 0.9.0 pages were
+  hand-edited) and add the missing `@useDynLib` tag so regeneration
+  keeps native routine registration.
+* Fix stale classification-weights claims in the R README (nano is
+  published and downloads by default; only atto is in training),
+  an invented `ProbabilityCalibrator.predict_proba()` name in the
+  classification skill (the method is `transform()`), energy-framed
+  examples in the R extensions vignette, and the femto parameter
+  count comment (0.395M, published as 0.40M).
+* R classification entry points now reject non-classification tiers
+  with the same plain message as Python instead of the atto-pending
+  message. The experiments skill states the classification
+  recipe's 0-based label assumption, drops NaN metrics before
+  recording, and explains gate-passed-with-shrinkage-0 as a
+  base-only verdict. Docs-facts tests guard the stale claims and
+  invented method names.
+* Classification boosting gate reason now agrees with the verdict:
+  shrinkage 0 is reported as a refusal, not "OOF log loss
+  improves" from floating-point softmax round-trip. The
+  experiments skill warns that a boosted ensemble member
+  multiplies loop cost by the ensemble fold count, measured at
+  recommended settings.
+* Tests that instantiate torch modules now skip when the torch
+  backend (libtorch) is not installed, not only when the torch
+  package is missing. R-universe check environments install the
+  package without the backend; the classification finetune/diet
+  test errored there ("Lantern is not loaded") on 13 of 15
+  configs at 0.9.0.
+
 ## 1.8.0
 
 * Add the experiment loop for agent harnesses, in both languages: a

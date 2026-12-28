@@ -52,6 +52,10 @@ kogumo_download_weights <- function(tier = "zepto", overwrite = FALSE,
   tier <- match.arg(tier, kogumo_tiers())
   task <- match.arg(task)
   cfg <- kogumo_config(tier)
+  if (task == "classification" && !tier %in% cfg$cls_tiers) {
+    stop("classification tiers are c(\"nano\", \"atto\"), got '",
+         tier, "'")
+  }
   if (task == "classification" && !cfg$classification_published) {
     stop("no published classification checkpoint for '", tier,
          "' yet (atto is in training; planned repo ",

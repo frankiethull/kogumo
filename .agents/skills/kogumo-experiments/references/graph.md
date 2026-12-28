@@ -14,21 +14,30 @@ frame -> lock split -> baseline -> tier sweep -> features --+
                           |            v                      |
                           +-------- ensembles <---------------+
                                        |
+                          external lane (challengers, same split)
+                                       |
                                        v
                           calibration / conformal
                                        |
                                        v
                           report best -> locked test, once
+
+Two lanes: internal (tier, features, boost, ensemble, conformal,
+calibration) and external (kind `external`). Baseline is the
+reference row, not a lane and not a competitor.
 ```
 
 ## Nodes
 
 1. **Frame.** Task, target, metric, direction, split shape,
-   budget, win definition. Output: steering notes. No score.
+   budget, win definition, external-lane decision (internal-only,
+   core, or full; default core on, strong/TFM on approval).
+   Output: steering notes including the lane decision. No score.
 2. **Lock split** (`session.json`). Context/train, validation,
    calibration slice, locked test. Fingerprint validation ids.
    Output: session. No score.
-3. **Baseline** (`baseline`). Median/prior, then ridge/logistic.
+3. **Baseline** (`baseline`). Median/mean or class prior only.
+   The reference, not a competitor; ridge/logistic are external.
    Edge: if nothing later beats it, the answer is the baseline.
 4. **Tier sweep** (`tier`). Smallest first, equal
    `num_estimators` and seed, seconds recorded. Regression: zepto,
@@ -45,18 +54,31 @@ frame -> lock split -> baseline -> tier sweep -> features --+
    opt-in for accuracy, both gated single-pass. Record gate
    verdict, shrinkage, seconds. Edge back to features when the
    gate refuses; a refusal is a recorded result, never overridden.
-7. **Ensembles** (`ensemble`). Caruana selection on OOF
+7. **External lane** (`external`). Tiered challengers from
+   `references/external.md`: core (ridge/logistic, ElasticNet,
+   HistGradientBoosting, RandomForest/ExtraTrees or ranger, SVM,
+   KNN, kernel ridge/GP), strong (XGBoost, LightGBM, CatBoost,
+   Cubist, RealMLP, TabM, ModernNCA, EBM, AutoGluon), TFM
+   (TabPFN, TabICLv2, Kumo Tabular Small). Lane scope follows
+   the framing decision; opt-out records as a failed external
+   record and the ship call is labeled internal-only. Same locked split, same or declared
+   feature budget, tuning counted and labeled, seconds recorded,
+   skips and failures recorded with reason. No heavy install or
+   weight download without user approval, asked once for the
+   lane. Edge: an external win beyond noise ends the ship call
+   for kogumo; a tie goes to smallest-within-noise steering.
+8. **Ensembles** (`ensemble`). Caruana selection on OOF
    predictions with deployment-shaped folds. Candidates: tiers,
-   context variants, boosted setups, ridge/logistic, trees.
+   context variants, boosted setups, external members.
    Record weights. Edge back to features when the ensemble exposes
    a weak regime; forward when OOF gain over best single is inside
    noise.
-8. **Calibration / conformal** (`conformal`). On the winning
+9. **Calibration / conformal** (`conformal`). On the winning
    setup only, calibration rows separate from selection rows.
    Regression: coverage with width. Classification: calibrated
    probabilities, then APS/RAPS sets with coverage and set size,
    then thresholds or costs on calibrated probabilities.
-9. **Report** (`report_facts.json`, `leaderboard.md`). Numbers
+10. **Report** (`report_facts.json`, `leaderboard.md`). Numbers
    from the facts file. Then the locked test, once, as a
    confirmation recorded separately from the leaderboard.
 
@@ -64,6 +86,9 @@ frame -> lock split -> baseline -> tier sweep -> features --+
 
 - Never skip baseline or lock. An experiment without a fingerprint
   match does not join the leaderboard.
+- Ridge without the rest of the external lane is not a fair
+  comparison. Run the lane, record skips with reasons, or label
+  the loop internal-only and do not test ridge.
 - One change per experiment. Bundled changes fork the graph into
   untestable branches.
 - A node may loop, but the budget does not reset. Failures count.

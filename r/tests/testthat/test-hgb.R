@@ -83,6 +83,7 @@ test_that("hgb predictions match the Python parity fixture", {
 
 test_that("kogumo_boost residual hgb integrates behind the gate", {
   skip_if_not_installed("torch")
+  skip_if_no_torch_backend()
   skip_if_not_installed("safetensors")
   weights_dir <- Sys.getenv("KOGUMO_WEIGHTS_DIR")
   skip_if(weights_dir == "", "KOGUMO_WEIGHTS_DIR not set")

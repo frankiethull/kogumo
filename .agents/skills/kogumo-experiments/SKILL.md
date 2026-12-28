@@ -1,6 +1,6 @@
 ---
 name: kogumo-experiments
-description: Run a full experiment loop with kogumo in Python or R and report the best experiment: frame the task, lock the validation split, dumb baseline, tier sweep, feature-engineering ideas one at a time, self vs hgb gated boosting, tier and boosted ensembles, calibration and conformal intervals or sets, leaderboard, and a facts-backed report. Use when the user wants kogumo configurations compared, a QA or R&D sweep over tiers and setups, or the best kogumo experiment found for a table rather than a single fit. Covers regression (six tiers, 99 quantiles) and classification (2 to 10 labels, nano published, atto in training).
+description: Run a full experiment loop with kogumo in Python or R and report the best experiment: frame the task, lock the validation split, dumb baseline, internal lane (tier sweep, feature-engineering ideas one at a time, self vs hgb gated boosting, tier and boosted ensembles, calibration and conformal intervals or sets) against an external lane of named challengers (ridge, tree ensembles, RealMLP, EBM, TabPFN, TabICLv2, Kumo Tabular Small) under fairness rules, leaderboard, and a facts-backed report. Use when the user wants kogumo configurations compared, a QA or R&D sweep over tiers and setups, or the best kogumo experiment found for a table rather than a single fit. Covers regression (six tiers, 99 quantiles) and classification (2 to 10 labels, nano published, atto in training).
 ---
 
 # Running the kogumo experiment loop
@@ -16,14 +16,16 @@ leaderboard, and `report_facts.json` so report numbers are
 computed, not retyped.
 
 Read `references/graph.md` for the node-by-node graph and stopping
-rules, `references/recipes.md` for runnable Python and R recipes,
-and `references/reporting.md` before writing the report. For a
+rules, `references/external.md` for the external challenger lane,
+its fairness rules, and per-model licenses, `references/recipes.md`
+for runnable Python and R recipes, and `references/reporting.md`
+before writing the report. For a
 single fit instead of a search, use the `kogumo-regression` or
 `kogumo-classification` skill; this loop builds on both.
 
 Facts that bound the search: regression has six tiers, micro
 (3.67M), nano (2.22M), pico (0.72M), femto (0.40M), atto (0.35M,
-distilled, the usual default), zepto (0.18M, distilled), each
+distilled, the recommended starting tier), zepto (0.18M, distilled), each
 predicting 99 quantiles at levels 0.01 to 0.99. Classification
 supports 2 to 10 labels on a 10-class head; nano classification
 weights are published and download by default, atto classification
@@ -41,7 +43,14 @@ Fixed, because changing them breaks the comparison:
 - The validation rows and the primary metric, locked and
   fingerprinted before experiment one. A record scored on other
   rows is refused by the harness; do not work around the refusal.
-- The dumb baseline runs first, on the same rows.
+- The dumb baseline runs first, on the same rows. It is the
+  reference, not a competitor; ridge and logistic are external
+  challengers (kind `external`), never baseline rows.
+- Two lanes, reported separately: internal kogumo setups and
+  external challengers, same locked split, same or declared
+  feature budget, tuning trials counted and labeled. A loop that
+  tests ridge but no other external model is internal-only and
+  must be labeled that way.
 - One idea at a time. A record that changes tier, features, and
   boosting together teaches nothing about which change helped.
 - The locked test set is touched once, at the end, by the winning
@@ -79,8 +88,13 @@ Agree with the user, or state your defaults plainly: task
 metric and direction (RMSE or pinball for regression, log loss
 for classification unless costs say otherwise), deployment split
 shape (iid, temporal, grouped), budget (max experiments, wall
-clock), and what a win is worth (accuracy first, or smallest tier
-within noise of best). Record user facts and directions as
+clock), what a win is worth (accuracy first, or smallest tier
+within noise of best), and the external-lane decision:
+internal-only, core externals, or full externals (strong plus
+TFM). Default proposal: core on, strong/TFM only when already
+installed or the user approves install and weight download.
+Record the decision as a steering note (`external lane: core`
+and so on). Record user facts and directions as
 steering notes on the session; they are part of the experiment
 record, and later steering mid-loop is appended, never edited in.
 
@@ -103,18 +117,20 @@ records from the other.
 
 ### 2. Dumb baseline first
 
-Median or mean for regression, class prior for classification,
-then a simple ridge or logistic model. Record as kind `baseline`.
-Every later claim is a delta against this row, in absolute units.
-If nothing beats the baseline, the loop's answer is the baseline;
-report that plainly instead of dressing up the best kogumo row.
+Median or mean for regression, class prior for classification.
+Record as kind `baseline`. This row is the reference, not a
+competitor: every later claim is a delta against it, in absolute
+units. Ridge and logistic do not belong here; they are external
+challengers and record in the external lane (step 6). If nothing
+beats the baseline, the loop's answer is the baseline; report
+that plainly instead of dressing up the best kogumo row.
 
 ### 3. Tier sweep, smallest first
 
 Regression: zepto, atto, femto, pico, nano, micro, stopping when
 the budget or the noise floor says stop; atto at
 `num_estimators=8` with context cap 16384 is the recommended
-default configuration, zepto caps at 8192, the rest at 4096.
+starting configuration (the API default tier is zepto), zepto caps at 8192, the rest at 4096.
 Compare tiers at equal `num_estimators` and seed or the
 comparison is confounded. Record seconds and context rows used;
 a tier that wins by noise at ten times the cost is a tradeoff to
@@ -159,29 +175,69 @@ closed gate, especially on temporal data, is leak-chasing. One
 gated round is the whole effect; second rounds anti-correlate on
 the measured testbeds.
 
-### 6. Ensembles: tiers, boosted members, diversity
+### 6. External lane: named challengers, fair or labeled
+
+Everything that is not kogumo records as kind `external`:
+in tiers: core (ridge/logistic, ElasticNet,
+HistGradientBoosting, RandomForest/ExtraTrees or ranger, SVM,
+KNN, kernel ridge/GP for small n), strong tabular (XGBoost,
+LightGBM, CatBoost, Cubist, RealMLP, TabM, ModernNCA, EBM,
+AutoGluon), and TFM externals (TabPFN, TabICLv2, Kumo Tabular
+Small), chosen along the TabArena accuracy-vs-time Pareto
+front. The menu, routes, and
+licenses are in `references/external.md`; read it before running
+this node, especially the weight licenses (TabPFN-2.5+ weights
+are non-commercial, Kumo weights are OpenMDW-1.1, TabICLv2 is
+BSD-3-Clause). Honor the framing decision: internal-only means no external
+records except the recorded opt-out, and the ship call is
+labeled internal-only; core means at minimum one linear and one
+tree challenger when budget allows; full adds strong and
+foundation-model challengers the user approved. Never install a heavy
+external package or download external weights without user
+approval; ask once for the whole lane. Skips and failures record
+as failed experiments with the reason. Fairness: same locked
+split fingerprint, preprocessing fit on train/context rows only,
+same feature set as the best internal setup or a declared
+feature-budget difference in `config`, tuning trials counted
+against the budget and labeled (tuned external vs untuned
+kogumo, or the reverse, is stated, never implied), seconds
+recorded. The harness reports `best_internal`, `best_external`,
+and `improvement_external_vs_internal`; if an external wins
+beyond noise, kogumo is not shipped, and smallest-within-noise
+steering applies across lanes.
+
+### 7. Ensembles: tiers, boosted members, diversity
 
 Caruana greedy selection on honest out-of-fold predictions:
 `CaruanaEnsemble` and `CaruanaClassifier` in Python,
 `kogumo_ensemble()` and `kogumo_ensemble_classifier()` in R.
 Candidates: tiers, context variants, the self-boosted and
-hgb-boosted setups, ridge or logistic, a tree model. Diversity
+hgb-boosted setups, and external members (ridge, a tree model)
+recorded as ensemble members, not as external-lane rows. Diversity
 beats another near-identical tier. Regression ensembles average
 quantile matrices column by column; classification ensembles
 average probabilities and select by log loss (or OvR AUC when
 ranking is the stated goal). The fold strategy must match the
 split: blocked or grouped folds for temporal or grouped data, or
-selection chases leaked neighbors. Record member weights; a
-zero-weight member added nothing given the others, however good
+selection chases leaked neighbors. A boosted member inside the
+ensemble multiplies cost by the ensemble fold count (its own OOF
+gate runs per ensemble fold); budget that node explicitly and
+drop the boosted member first when time is tight. Record member
+weights; a zero-weight member added nothing given the others, however good
 it looked alone. An ensemble of boosted members is a candidate
 like any other; it earns its place on OOF score, not on
 complexity.
 
-### 7. Calibration and conformal, after ensembling
+### 8. Calibration and conformal, after ensembling
 
 Calibrate the winning setup, not every candidate. Regression:
 `ConformalRegressor` or `kogumo_conformal()`, CQR first, Mondrian
-when miscalibration varies by predicted level. Report coverage
+when miscalibration varies by predicted level. The wrappers split
+calibration rows by shuffle; for temporal or grouped data that
+leaks regime neighbors, so supply an explicit calibration block
+(R `kogumo_conformal(calibration = ...)`) or use the functional
+core (`conformal_cqr()` in Python) on a held-out block that
+resembles the prediction period. Report coverage
 and mean width before and after, at the stated alpha; coverage
 without width is meaningless, and the guarantee is marginal, not
 per-row. Classification: probability calibration first
@@ -195,12 +251,13 @@ calibration, tuned on calibrated probabilities
 `kogumo_threshold_tune()`, `kogumo_expected_cost_predict()`).
 Calibration rows are never selection rows and never test rows.
 
-### 8. Report the best, confirm once
+### 9. Report the best, confirm once
 
 `write_experiment_report()` in Python, `kogumo_experiment_report()`
 in R, writes `leaderboard.md` and `report_facts.json`. Report
-from the facts: best experiment, its config, delta against the
-baseline and against the best single tier, gate verdicts,
+from the facts: best internal, best external, and the overall
+ship call separately, delta against the baseline and against
+the best single tier, gate verdicts,
 ensemble weights, coverage and width or set size, seconds, and
 what was not tried. Then score the winning setup once on the
 locked test set and record that as a separate confirmation, not
@@ -234,7 +291,8 @@ ordering, gate behavior, calibration on trap-laden data), the
 dataset is chosen to stress a claim, and a result where kogumo
 loses to the baseline is a successful experiment. State the mode
 in the session steering notes. In both modes, reject kogumo when
-the baseline wins; the loop exists to find that out honestly.
+the baseline or an external challenger wins beyond noise; the
+loop exists to find that out honestly.
 
 ## Reporting checklist
 
@@ -242,6 +300,9 @@ the baseline wins; the loop exists to find that out honestly.
   sizes, split fingerprint.
 - Baseline score and the best experiment's absolute delta against
   it, plus delta against the best single tier.
+- Best internal and best external separately, with feature
+  budget and tuning labels, external skips with reasons, and
+  whether the loop was full external-lane or internal-only.
 - Tier, context rows and truncation, `num_estimators`, seed, and
   seed spread for close calls.
 - Feature ideas tried, including failures, one line each.

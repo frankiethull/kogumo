@@ -15,12 +15,7 @@ kogumo_ensemble(
   seed = NULL
 )
 
-\method{predict}{kogumo_ensemble}(
-  object,
-  new_data,
-  type = c("numeric", "median", "quantile"),
-  ...
-)
+\method{predict}{kogumo_ensemble}(object, new_data, type = c("numeric", "median", "quantile"), ...)
 
 \method{print}{kogumo_ensemble}(x, ...)
 }
@@ -59,8 +54,9 @@ Object of class \code{kogumo_ensemble} with the candidate
 \code{fits}, a \code{weights} frame (\code{candidate}, \code{weight}, \code{count},
 sorted by weight), the ensemble \code{oof_rmse}, and named
 \code{single_rmse} per candidate. Read the weights with
-\code{kogumo_weights()}. The predict method returns a numeric vector,
-or a 99-quantile matrix for \code{"quantile"}.
+\code{kogumo_weights()}.
+
+Numeric vector, or 99-quantile matrix for \code{"quantile"}.
 }
 \description{
 Builds honest out-of-fold median predictions for each candidate
@@ -75,12 +71,11 @@ refit from its stored \code{weights_path} for the OOF pass, which is
 the pre-fine-tuning checkpoint unless the adapted weights were
 saved and reloaded through \code{weights_path}; prediction still uses
 the candidate object as supplied.
-}
-\details{
-Prediction is the weighted combination of the member fits,
-skipping zero-weight members. \code{"numeric"} is the weighted mean
-of member numeric predictions, \code{"median"} the weighted average
-of member medians (not the median of a mixture distribution),
-and \code{"quantile"} the weighted average of member quantile
-matrices, column by column.
+
+Weighted combination of the member fits, skipping zero-weight
+members. \code{"numeric"} is the weighted mean of member numeric
+predictions, \code{"median"} the weighted average of member medians
+(not the median of a mixture distribution), and \code{"quantile"}
+the weighted average of member quantile matrices, column by
+column.
 }

@@ -97,10 +97,25 @@ def test_python_api_names_in_skills_exist():
     missing = {name for name in imported
                if name not in kogumo.__all__}
     assert not missing, missing
-    # Backticked CamelCase estimator names must be real exports.
+    # Backticked CamelCase estimator names must be real exports,
+    # except named external-lane challengers, which are other
+    # packages' estimators by design.
+    external_names = {
+        "HistGradientBoostingRegressor",
+        "HistGradientBoostingClassifier",
+        "RealMLP_TD_Regressor", "RealMLP_TD_Classifier",
+        "ExplainableBoostingRegressor",
+        "ExplainableBoostingClassifier",
+        "TabPFNRegressor", "TabPFNClassifier",
+        "TabICLRegressor", "TabICLClassifier",
+        "TabM_D_Regressor", "TabM_D_Classifier",
+        "KNeighborsRegressor", "KNeighborsClassifier",
+        "GaussianProcessRegressor",
+    }
     named = set(re.findall(r"`([A-Z][A-Za-z]+(?:Regressor|Classifier|"
                            r"Ensemble|Session|Backend))`", text))
-    assert named <= set(kogumo.__all__), named - set(kogumo.__all__)
+    assert named - external_names <= set(kogumo.__all__), \
+        named - external_names - set(kogumo.__all__)
 
 
 def test_experiment_harness_names_exist_both_languages():
@@ -142,3 +157,63 @@ def test_no_vendor_adapter_files():
     for name in (".claude", ".codex", ".cursor", ".gemini",
                  ".opencode", "CLAUDE.md", "GEMINI.md"):
         assert not (ROOT / name).exists(), name
+
+
+def test_no_stale_classification_weights_claims():
+    # Nano classification weights are published; only atto is pending.
+    # A blanket "not published yet" claim in any README is stale.
+    for rel in ("README.md", "python/README.md", "r/README.md"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert "Classification weights are not published" not in text, rel
+        assert "Checkpoints pending" not in text, rel
+
+
+def test_skill_method_names_exist():
+    # Class.method() names in skill tables must be real methods.
+    text = skill_text()
+    for cls_name, method in re.findall(
+            r"`([A-Z][A-Za-z]+)\.([a-z_]+)\(\)`", text):
+        cls = getattr(kogumo, cls_name, None)
+        if cls is not None:
+            assert hasattr(cls, method), f"{cls_name}.{method}"
+
+
+def test_external_lane_structure():
+    # Ridge/logistic are external challengers, never baseline rows,
+    # and the challenger menu names every lane entry with licenses.
+    recipes = (SKILLS / "kogumo-experiments" / "references" /
+               "recipes.md").read_text(encoding="utf-8")
+    assert '"ridge-external", "external"' in recipes
+    assert '"logistic-external", kind="external"' in recipes
+    assert "ridge-baseline" not in skill_text()
+    external = (SKILLS / "kogumo-experiments" / "references" /
+                "external.md").read_text(encoding="utf-8")
+    for name in ("ridge", "HistGradientBoosting", "RandomForest",
+                 "ExtraTrees", "ranger", "XGBoost", "LightGBM",
+                 "CatBoost", "Cubist", "RealMLP", "EBM",
+                 "ElasticNet", "SVM", "KNN", "TabM", "ModernNCA",
+                 "AutoGluon", "TabPFN", "TabICLv2",
+                 "Kumo Tabular Small"):
+        assert name in external, name
+    for license_name in ("BSD-3-Clause", "Apache-2.0", "MIT",
+                         "GPL-3", "GPL-2", "OpenMDW-1.1",
+                         "non-commercial"):
+        assert license_name in external, license_name
+    skill = (SKILLS / "kogumo-experiments" /
+             "SKILL.md").read_text(encoding="utf-8")
+    assert "best_external" in skill
+    assert "kind `external`" in skill
+
+
+def test_external_packages_not_dependencies():
+    # The challenger menu is knowledge, not a dependency list.
+    pyproject = (ROOT / "python" / "pyproject.toml").read_text(
+        encoding="utf-8").lower()
+    description = (ROOT / "r" / "DESCRIPTION").read_text(
+        encoding="utf-8").lower()
+    for pkg in ("xgboost", "lightgbm", "catboost", "tabpfn",
+                "tabicl", "pytabkit", "autogluon", "interpret"):
+        assert pkg not in pyproject, pkg
+    for pkg in ("xgboost", "lightgbm", "catboost", "cubist",
+                "ranger", "glmnet"):
+        assert pkg not in description, pkg

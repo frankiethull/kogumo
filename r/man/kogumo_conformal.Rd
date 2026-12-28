@@ -27,8 +27,8 @@ kogumo_conformal(
 \method{print}{kogumo_conformal}(x, ...)
 }
 \arguments{
-\item{object}{A \code{kogumo_fit} object. For the predict method, a
-\code{kogumo_conformal} object.}
+\item{object}{A \code{kogumo_fit} object. For the predict and print
+methods, a \code{kogumo_conformal} object.}
 
 \item{calibration}{Calibration data frame or matrix, or \code{NULL}
 to split the stored context (see Details).}
@@ -66,9 +66,10 @@ groups actually used; the stored \code{edges} show the real split.}
 Object of class \code{kogumo_conformal} with the predicting
 \code{fit}, \code{alpha}, \code{method}, \code{correction} (CQR) or \code{corrections}
 and \code{edges} (Mondrian), \code{raw_cal_coverage} of the uncorrected
-interval on calibration rows, and \code{n_calibration}. The predict
-method returns a frame for \code{"interval"}, a numeric vector for
-\code{"numeric"} and \code{"median"}, and a quantile matrix for
+interval on calibration rows, and \code{n_calibration}.
+
+A frame for \code{"interval"}, a numeric vector for
+\code{"numeric"} and \code{"median"}, a quantile matrix for
 \code{"quantile"}.
 }
 \description{
@@ -80,6 +81,18 @@ the functional cores \code{kogumo_conformal_cqr()} and
 separate correction per group of predicted median, which is the
 fix for coverage collapsing in one regime (for example the top
 price quintile) while aggregate coverage looks fine.
+
+\code{type = "interval"} returns a frame (tibble when available) with
+\code{.pred} (the predicted median), \code{.pred_lower}, and
+\code{.pred_upper}, the raw alpha interval widened by the conformal
+correction (per predicted-median group under Mondrian). Bounds
+are widened further, never narrowed, when a negative correction
+would otherwise cross the median, so the interval always
+contains \code{.pred}. \code{type = "numeric"} and \code{"median"} mirror the
+base fit. \code{type = "quantile"} returns the 99-quantile matrix
+with only the two alpha columns adjusted by the correction;
+other columns are the base fit's, so monotonicity across those
+two columns is not guaranteed when the correction is large.
 }
 \details{
 Calibration rows must not be context rows of the fit, or the
@@ -93,16 +106,4 @@ held-out part, and the returned object predicts with that refit,
 so its context is smaller than the original fit's. The split is
 a plain shuffle; for temporal data supply \code{calibration} from a
 period that resembles the period being predicted.
-
-For \code{predict}, \code{type = "interval"} returns a frame (tibble when
-available) with \code{.pred} (the predicted median), \code{.pred_lower}, and
-\code{.pred_upper}, the raw alpha interval widened by the conformal
-correction (per predicted-median group under Mondrian). Bounds
-are widened further, never narrowed, when a negative correction
-would otherwise cross the median, so the interval always
-contains \code{.pred}. \code{type = "numeric"} and \code{"median"} mirror the
-base fit. \code{type = "quantile"} returns the 99-quantile matrix
-with only the two alpha columns adjusted by the correction;
-other columns are the base fit's, so monotonicity across those
-two columns is not guaranteed when the correction is large.
 }

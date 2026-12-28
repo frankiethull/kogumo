@@ -27,7 +27,7 @@ kogumo_boost(
 }
 \arguments{
 \item{object}{A \code{kogumo_fit} object, the base model. For the
-predict method, a \code{kogumo_boost} object.}
+predict and print methods, a \code{kogumo_boost} object.}
 
 \item{data}{Data frame or matrix the OOF passes run on. Default
 is the fit's stored context.}
@@ -62,8 +62,7 @@ anti-correlate on the testbeds measured.}
 fixed number in [0, 1]. A fixed shrinkage does not override
 a refusing gate. Mirrors Python.}
 
-\item{hgb_max_iter, hgb_learning_rate, hgb_max_leaf_nodes}{Tree
-corrector hyperparameters when \code{residual = "hgb"},
+\item{hgb_max_iter, hgb_learning_rate, hgb_max_leaf_nodes}{Tree corrector hyperparameters when \code{residual = "hgb"},
 defaults 200, 0.06, 31, mirroring Python \code{HGBRegressor}.}
 
 \item{new_data}{Data frame or matrix of query features, in the
@@ -78,9 +77,11 @@ shape the base fit accepts.}
 \value{
 Object of class \code{kogumo_boost} with the \code{base} fit (also
 \code{fit}), \code{residual_fit} or \code{NULL}, the \code{gate} result,
-\code{resid_corr}, chosen \code{shrinkage}, \code{active}, \code{residual}, and OOF RMSE
-before (\code{base_oof_rmse}) and after (\code{oof_rmse}) boosting. The
-predict method returns a numeric vector.
+\code{resid_corr}, chosen \code{shrinkage}, \code{active}, \code{residual}, and
+OOF RMSE before (\code{base_oof_rmse}) and after (\code{oof_rmse})
+boosting.
+
+Numeric vector.
 }
 \description{
 Runs the measured gate before boosting: honest out-of-fold
@@ -96,11 +97,9 @@ and some shrinkage beats the base OOF RMSE, a residual fit is
 built on the full data with the OOF residuals as target and
 prediction adds \code{shrinkage} times its median. Otherwise
 \code{residual_fit} is \code{NULL} and prediction is the base fit alone.
-}
-\details{
-Prediction is the base prediction plus \code{shrinkage} times the
-residual fit's median prediction when the gate passed, and the
-base prediction alone when boosting was refused. For
-\code{type = "numeric"} the base term is the quantile mean and the
-residual term is still its median.
+
+Base prediction plus \code{shrinkage} times the residual fit's median
+prediction when the gate passed; the base prediction alone when
+boosting was refused. For \code{type = "numeric"} the base term is
+the quantile mean and the residual term is still its median.
 }

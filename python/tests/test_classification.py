@@ -84,6 +84,8 @@ def test_classifier_atto_pending_message():
     X, y, _ = make(n=100, k=2)
     with pytest.raises(ValueError, match="atto is in training"):
         KogumoClassifier(tier="atto").fit(X, y)
+    with pytest.raises(ValueError, match="classification tiers are"):
+        KogumoClassifier(tier="micro").fit(X, y)
 
 
 def test_classifier_nano_default_resolves_published_backend():
@@ -175,6 +177,10 @@ def test_logodds_boosting_self():
     X, y, _ = make(k=2, seed=2)
     model = LogOddsBoostingClassifier(stub(), residual="self").fit(X, y)
     assert "boost" in model.gate_
+    # Reason must agree with the verdict: shrinkage 0 is a refusal
+    # even when softmax(log(p)) differs from p by floating point.
+    assert ("improves" in model.gate_["reason"]) == \
+        model.gate_["boost"]
     assert model.predict_proba(X).shape == (len(y), 2)
 
 

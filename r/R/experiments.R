@@ -538,6 +538,23 @@ kogumo_experiment_report <- function(session) {
       best$score - baseline$score
     }
   }
+  # Lane kinds mirror Python: baseline is the reference, internal
+  # kinds are kogumo setups, external challengers are "external".
+  internal_kinds <- c("tier", "features", "boost", "ensemble",
+                      "conformal", "calibration")
+  internal <- Filter(function(r) r$kind %in% internal_kinds, ranked)
+  external <- Filter(
+    function(r) identical(r$kind, "external"), ranked)
+  best_internal <- if (length(internal) == 0L) NULL else internal[[1]]
+  best_external <- if (length(external) == 0L) NULL else external[[1]]
+  improvement_external <- NULL
+  if (!is.null(best_internal) && !is.null(best_external)) {
+    improvement_external <- if (identical(locked$direction, "lower")) {
+      best_internal$score - best_external$score
+    } else {
+      best_external$score - best_internal$score
+    }
+  }
   facts <- list(
     schema_version = .kogumo_exp_schema,
     task = locked$task,
@@ -553,6 +570,9 @@ kogumo_experiment_report <- function(session) {
     baseline = baseline,
     best = best,
     improvement_vs_baseline = improvement,
+    best_internal = best_internal,
+    best_external = best_external,
+    improvement_external_vs_internal = improvement_external,
     leaderboard = lapply(seq_along(ranked), function(rank) {
       record <- ranked[[rank]]
       list(rank = rank, name = record$name, kind = record$kind,
