@@ -24,6 +24,12 @@ lockstep features, with independent version numbers.
   recording, and explains gate-passed-with-shrinkage-0 as a
   base-only verdict. Docs-facts tests guard the stale claims and
   invented method names.
+* Classification boosting gate reason now agrees with the verdict:
+  shrinkage 0 is reported as a refusal, not "OOF log loss
+  improves" from floating-point softmax round-trip. The
+  experiments skill warns that a boosted ensemble member
+  multiplies loop cost by the ensemble fold count, measured at
+  recommended settings.
 
 ## 1.8.0
 
