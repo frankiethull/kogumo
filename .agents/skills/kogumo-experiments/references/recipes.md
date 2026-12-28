@@ -92,6 +92,11 @@ for label, residual in (("self", None), ("hgb", "hgb")):
                 "shrinkage": float(boosted.shrinkage_)})
 
 # Ensemble: tiers plus boosted member plus ridge, Caruana on OOF.
+# Budget warning: a boosted member inside Caruana multiplies cost
+# (ensemble folds x boost folds x estimators); measured about
+# 16 minutes for this node alone on a contended CPU at n_train=900,
+# and the weights can still collapse to one member. On a tight
+# budget, drop the boosted member first and keep the tiers.
 ensemble = CaruanaEnsemble(
     [("atto", KogumoRegressor(tier="atto", num_estimators=8,
                               random_state=0)),

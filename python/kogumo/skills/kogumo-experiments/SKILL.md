@@ -171,8 +171,11 @@ quantile matrices column by column; classification ensembles
 average probabilities and select by log loss (or OvR AUC when
 ranking is the stated goal). The fold strategy must match the
 split: blocked or grouped folds for temporal or grouped data, or
-selection chases leaked neighbors. Record member weights; a
-zero-weight member added nothing given the others, however good
+selection chases leaked neighbors. A boosted member inside the
+ensemble multiplies cost by the ensemble fold count (its own OOF
+gate runs per ensemble fold); budget that node explicitly and
+drop the boosted member first when time is tight. Record member
+weights; a zero-weight member added nothing given the others, however good
 it looked alone. An ensemble of boosted members is a candidate
 like any other; it earns its place on OOF score, not on
 complexity.
