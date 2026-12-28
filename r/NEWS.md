@@ -1,3 +1,25 @@
+# kogumo 0.9.1
+
+* Cleanup after the classification and experiment-loop merges, both
+  languages: man pages and NAMESPACE regenerated with roxygen2
+  8.1.2 (the package config version), superseding the hand-edited
+  0.9.0 pages; added the missing `@useDynLib` tag so regeneration
+  keeps native routine registration, and fixed shared-page
+  parameter docs roxygen2 8 renders from the comments.
+* Fix stale classification-weights claims in the R README (nano is
+  published and downloads by default; only atto is in training),
+  an invented `ProbabilityCalibrator.predict_proba()` name in the
+  classification skill (the method is `transform()`), energy-framed
+  examples in the extensions vignette, and the femto parameter
+  count comment (0.395M, published as 0.40M).
+* `kogumo_classifier_fit()` and `kogumo_download_weights()` now
+  reject non-classification tiers with the same plain message as
+  Python instead of the atto-pending message. The experiments
+  skill states the classification recipe's 0-based label
+  assumption, drops NaN metrics before recording, and explains
+  gate-passed-with-shrinkage-0 as a base-only verdict. Docs-facts
+  tests guard the stale claims and invented method names.
+
 # kogumo 0.9.0
 
 * Add the experiment loop for agent harnesses, in both languages: a
