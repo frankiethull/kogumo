@@ -32,6 +32,30 @@ def test_fixture_leaderboard_and_best():
     assert best["score"] == pytest.approx(57.9)
 
 
+def test_lane_facts_internal_vs_external(tmp_path):
+    import shutil
+    shutil.copytree(FIXTURE, tmp_path / "s")
+    facts = write_experiment_report(tmp_path / "s")
+    assert facts["best_internal"]["name"] == "atto-hgb-boost"
+    assert facts["best_external"]["name"] == "ridge-external"
+    # External worse here: negative improvement, stated plainly.
+    assert facts["improvement_external_vs_internal"] == \
+        pytest.approx(-1.1)
+    assert facts["baseline"]["name"] == "median-baseline"
+
+
+def test_lane_facts_no_external_is_null(tmp_path):
+    session = start_experiment_session(
+        tmp_path / "run", task="regression", metric="rmse",
+        validation_ids=[1, 2, 3])
+    session.record("median-baseline", kind="baseline", score=10.0)
+    session.record("atto", kind="tier", score=8.0)
+    facts = session.write_report()
+    assert facts["best_internal"]["name"] == "atto"
+    assert facts["best_external"] is None
+    assert facts["improvement_external_vs_internal"] is None
+
+
 def test_session_loop_and_report(tmp_path):
     session = start_experiment_session(
         tmp_path / "run", task="classification", metric="log_loss",

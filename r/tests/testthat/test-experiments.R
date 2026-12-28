@@ -25,6 +25,35 @@ test_that("fixture leaderboard and best agree with Python", {
   expect_equal(best$score, 57.9)
 })
 
+test_that("lane facts: best internal vs best external", {
+  dir <- file.path(tempdir(), "kogumo-exp-lanes")
+  on.exit(unlink(dir, recursive = TRUE), add = TRUE)
+  dir.create(dir, recursive = TRUE)
+  file.copy(list.files(fixture_dir(), full.names = TRUE), dir)
+  facts <- kogumo_experiment_report(dir)
+  expect_equal(facts$best_internal$name, "atto-hgb-boost")
+  expect_equal(facts$best_external$name, "ridge-external")
+  expect_equal(facts$improvement_external_vs_internal, -1.1,
+               tolerance = 1e-9)
+  expect_equal(facts$baseline$name, "median-baseline")
+})
+
+test_that("lane facts: no external records is NULL", {
+  dir <- file.path(tempdir(), "kogumo-exp-noext")
+  on.exit(unlink(dir, recursive = TRUE), add = TRUE)
+  session <- kogumo_experiment_session(
+    dir, task = "regression", metric = "rmse",
+    validation_ids = 1:3)
+  kogumo_record_experiment(session, "median-baseline",
+                           kind = "baseline", score = 10)
+  kogumo_record_experiment(session, "atto", kind = "tier",
+                           score = 8)
+  facts <- kogumo_experiment_report(session)
+  expect_equal(facts$best_internal$name, "atto")
+  expect_null(facts$best_external)
+  expect_null(facts$improvement_external_vs_internal)
+})
+
 test_that("session loop, steering, and report", {
   dir <- file.path(tempdir(), "kogumo-exp-test")
   on.exit(unlink(dir, recursive = TRUE), add = TRUE)
