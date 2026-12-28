@@ -50,7 +50,7 @@ MODEL_KWARGS_NANO: dict[str, dict[str, int | None]] = {
         num_inducing_points=32, group_size=3, num_frequencies=8,
         num_readout_tokens=3, icl_channels=96, num_icl_layers=4,
         num_icl_heads=4, num_icl_key_value_heads_for_query=None,
-    ),  # 0.39M @ reg99
+    ),  # 0.395M @ reg99 (0.40M rounded, as published)
     "atto": dict(
         cell_channels=32, num_embedding_layers=3, num_embedding_heads=2,
         num_inducing_points=32, group_size=3, num_frequencies=8,
