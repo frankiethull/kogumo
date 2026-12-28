@@ -184,7 +184,12 @@ complexity.
 
 Calibrate the winning setup, not every candidate. Regression:
 `ConformalRegressor` or `kogumo_conformal()`, CQR first, Mondrian
-when miscalibration varies by predicted level. Report coverage
+when miscalibration varies by predicted level. The wrappers split
+calibration rows by shuffle; for temporal or grouped data that
+leaks regime neighbors, so supply an explicit calibration block
+(R `kogumo_conformal(calibration = ...)`) or use the functional
+core (`conformal_cqr()` in Python) on a held-out block that
+resembles the prediction period. Report coverage
 and mean width before and after, at the stated alpha; coverage
 without width is meaningless, and the guarantee is marginal, not
 per-row. Classification: probability calibration first

@@ -118,7 +118,10 @@ session.record(
                         for k, v in ensemble.weights_.items()}})
 
 # Conformal intervals on the winning setup, calibration held out
-# inside the wrapper, coverage and width on validation.
+# inside the wrapper, coverage and width on validation. The
+# wrapper shuffles its calibration split: for temporal or grouped
+# data use conformal_cqr() on an explicit calibration block
+# instead.
 conformal = ConformalRegressor(
     estimator=KogumoRegressor(tier="atto", num_estimators=8,
                               random_state=0),
