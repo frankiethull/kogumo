@@ -8,16 +8,24 @@ the facts, compute it and record it, do not type it from memory.
 
 ## Shape
 
-1. **Verdict first.** Best experiment, its score, absolute delta
-   against the baseline and against the best single tier, and
-   whether it is worth its cost in seconds and complexity. If the
-   baseline won, the verdict is the baseline.
+1. **Verdict first.** Best internal, best external, and the
+   overall ship call, separately, from `best_internal`,
+   `best_external`, and `improvement_external_vs_internal` in
+   the facts. Absolute delta against the baseline and against
+   the best single tier, and whether the winner is worth its
+   cost in seconds and complexity. If the baseline or an
+   external challenger won beyond noise, the verdict is that
+   winner and kogumo is not shipped. State whether the loop ran
+   the full external lane or was internal-only; an internal-only
+   loop does not claim a fair comparison.
 2. **Setup.** Task, metric and direction, split design and sizes,
    split fingerprint, context rows and truncation, seed.
 3. **Leaderboard.** The generated table, failures included.
 4. **What was tried.** One line per node: tiers swept, feature
    ideas kept and rejected, self vs hgb gate verdicts and
-   shrinkage, ensemble members and weights, calibration method.
+   shrinkage, external challengers attempted and skipped with
+   reasons (feature budget and tuning label for each), ensemble
+   members and weights, calibration method.
 5. **Uncertainty.** Coverage with width (regression) or coverage
    with mean set size (classification), before and after
    calibration; seed spread for close calls.
@@ -33,7 +41,12 @@ the facts, compute it and record it, do not type it from memory.
 - Absolute deltas on small-base metrics (log loss, pinball,
   Brier); percentages there are noise dressed as signal.
 - A win inside seed noise is a tie; report the cheaper or simpler
-  setup as the recommendation.
+  setup as the recommendation. This applies across lanes: tied
+  ridge ships over kogumo under smallest-within-noise steering.
+- External weight licenses are part of the verdict. A TabPFN
+  win on non-commercial weights is not a commercial ship call;
+  state version and weight license for every foundation-model
+  challenger.
 - Gate refusals, failed experiments, and zero-weight ensemble
   members are results. Report them in the same table as wins.
   Gate passed with shrinkage 0 is one of these: the OOF residual

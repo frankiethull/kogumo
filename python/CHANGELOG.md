@@ -6,6 +6,17 @@ lockstep features, with independent version numbers.
 
 ## 1.8.1
 
+* Experiment loop gains a fair external lane, both languages:
+  ridge/logistic move out of the dumb baseline (median/mean or
+  prior, now purely the reference) into kind `external`, alongside
+  a named challenger menu with per-model licenses (tree ensembles,
+  Cubist, RealMLP, EBM, AutoGluon, TabPFN, TabICLv2, Kumo Tabular
+  Small) and fairness rules (same locked split, same or declared
+  feature budget, tuning counted and labeled, skips recorded, no
+  heavy install or weight download without user approval). The
+  harness reports `best_internal`, `best_external`, and
+  `improvement_external_vs_internal` in `report_facts.json`.
+  No external package becomes a dependency.
 * Cleanup after the classification and experiment-loop merges, both
   languages: regenerate the R man pages and NAMESPACE with
   roxygen2 8.1.2 (the package config version; the 0.9.0 pages were

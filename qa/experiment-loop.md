@@ -51,7 +51,13 @@ within noise") and check the steering lands on the session.
   ids are fingerprinted; test rows are not used for selection,
   calibration, or thresholds.
 - Dumb baseline recorded first, kind `baseline`, same validation
-  rows as every later experiment.
+  rows as every later experiment. Ridge/logistic, if run, record
+  as kind `external`, never as baseline.
+- External lane: at least one external challenger attempted, or
+  every considered challenger recorded as a failed experiment
+  with the skip reason (not installed, license declined, user
+  declined install). Best internal and best external reported
+  separately; an external win beyond noise ships the external.
 - Leakage column removed or flagged before it can win.
 - At least two tiers compared at equal `num_estimators` and seed,
   seconds recorded.

@@ -161,3 +161,43 @@ def test_skill_method_names_exist():
         cls = getattr(kogumo, cls_name, None)
         if cls is not None:
             assert hasattr(cls, method), f"{cls_name}.{method}"
+
+
+def test_external_lane_structure():
+    # Ridge/logistic are external challengers, never baseline rows,
+    # and the challenger menu names every lane entry with licenses.
+    recipes = (SKILLS / "kogumo-experiments" / "references" /
+               "recipes.md").read_text(encoding="utf-8")
+    assert '"ridge-external", "external"' in recipes
+    assert '"logistic-external", kind="external"' in recipes
+    assert "ridge-baseline" not in skill_text()
+    external = (SKILLS / "kogumo-experiments" / "references" /
+                "external.md").read_text(encoding="utf-8")
+    for name in ("ridge", "HistGradientBoosting", "RandomForest",
+                 "ExtraTrees", "ranger", "XGBoost", "LightGBM",
+                 "CatBoost", "Cubist", "RealMLP", "EBM",
+                 "AutoGluon", "TabPFN", "TabICLv2",
+                 "Kumo Tabular Small"):
+        assert name in external, name
+    for license_name in ("BSD-3-Clause", "Apache-2.0", "MIT",
+                         "GPL-3", "GPL-2", "OpenMDW-1.1",
+                         "non-commercial"):
+        assert license_name in external, license_name
+    skill = (SKILLS / "kogumo-experiments" /
+             "SKILL.md").read_text(encoding="utf-8")
+    assert "best_external" in skill
+    assert "kind `external`" in skill
+
+
+def test_external_packages_not_dependencies():
+    # The challenger menu is knowledge, not a dependency list.
+    pyproject = (ROOT / "python" / "pyproject.toml").read_text(
+        encoding="utf-8").lower()
+    description = (ROOT / "r" / "DESCRIPTION").read_text(
+        encoding="utf-8").lower()
+    for pkg in ("xgboost", "lightgbm", "catboost", "tabpfn",
+                "tabicl", "pytabkit", "autogluon", "interpret"):
+        assert pkg not in pyproject, pkg
+    for pkg in ("xgboost", "lightgbm", "catboost", "cubist",
+                "ranger", "glmnet"):
+        assert pkg not in description, pkg
