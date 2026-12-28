@@ -65,7 +65,7 @@ def test_tier_facts_match_config():
 def test_classification_facts_match_config():
     assert MAX_CLASSES == 10
     assert CLS_TIERS == ("nano", "atto")
-    assert PUBLISHED_CLS_TIERS == ("nano",)
+    assert PUBLISHED_CLS_TIERS == ("nano", "atto")
     text = skill_text()
     assert "2 to 10 labels" in text
     for repo in HF_CLASSIFICATION_REPOS.values():
@@ -160,12 +160,26 @@ def test_no_vendor_adapter_files():
 
 
 def test_no_stale_classification_weights_claims():
-    # Nano classification weights are published; only atto is pending.
-    # A blanket "not published yet" claim in any README is stale.
-    for rel in ("README.md", "python/README.md", "r/README.md"):
+    # Nano and atto classification weights are both published.
+    # Any pending/placeholder claim in shipped docs is stale.
+    stale = ("atto is in training", "atto classification is still",
+             "atto pending", "atto weights are unpublished",
+             "placeholder name", "Classification weights are not "
+             "published", "Checkpoints pending")
+    docs = ["README.md", "python/README.md", "r/README.md",
+            "AGENTS.md"]
+    docs += [str(p.relative_to(ROOT))
+             for p in SKILLS.rglob("*.md")]
+    for rel in docs:
         text = (ROOT / rel).read_text(encoding="utf-8")
-        assert "Classification weights are not published" not in text, rel
-        assert "Checkpoints pending" not in text, rel
+        for phrase in stale:
+            assert phrase not in text, (rel, phrase)
+    # Both pinned revisions are the shipped facts.
+    from kogumo.config import HF_CLASSIFICATION_REVISIONS
+    assert HF_CLASSIFICATION_REVISIONS == {
+        "nano": "f1d69d8a2162b9ded55a21c81706a005ace433a4",
+        "atto": "fad75b175cde7a69b2775533055605abf9f3d50d",
+    }
 
 
 def test_skill_method_names_exist():

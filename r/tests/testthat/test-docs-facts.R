@@ -24,7 +24,13 @@ test_that("tier and classification facts match config", {
   expect_equal(cfg$max_classes, 10L)
   expect_equal(cfg$cls_tiers, c("nano", "atto"))
   expect_true(kogumo_config("nano")$classification_published)
-  expect_false(kogumo_config("atto")$classification_published)
+  expect_true(kogumo_config("atto")$classification_published)
+  expect_identical(
+    kogumo_config("atto")$hf_classification_revision,
+    "fad75b175cde7a69b2775533055605abf9f3d50d")
+  expect_identical(
+    kogumo_config("atto")$hf_classification_repo,
+    "Nanite-Labs/nanites-kogumo-atto-tabular-classification")
   skill <- paste(readLines(
     file.path(kogumo_skills_path(), "kogumo-experiments",
               "SKILL.md"), warn = FALSE), collapse = "\n")
@@ -52,4 +58,22 @@ test_that("experiment harness functions named in skill are exported", {
   }
   expect_true(grepl("kogumo_experiment_session", skill,
                     fixed = TRUE))
+})
+
+test_that("bundled skills carry no stale atto-pending claims", {
+  root <- kogumo_skills_path()
+  files <- list.files(root, pattern = "\\.md$", recursive = TRUE,
+                      full.names = TRUE)
+  expect_gt(length(files), 0)
+  text <- paste(vapply(files, function(f) {
+    paste(readLines(f, warn = FALSE), collapse = "\n")
+  }, character(1)), collapse = "\n")
+  for (phrase in c("atto is in training", "atto pending",
+                   "atto weights are unpublished",
+                   "placeholder name")) {
+    expect_false(grepl(phrase, text, fixed = TRUE), info = phrase)
+  }
+  expect_true(grepl(
+    "Nanite-Labs/nanites-kogumo-atto-tabular-classification",
+    text, fixed = TRUE))
 })

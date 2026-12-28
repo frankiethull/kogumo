@@ -1,6 +1,7 @@
 # Classification helpers: synthetic binary/multiclass, stub backend.
-# Real nano checkpoint tests run only when KOGUMO_CLS_NANO_WEIGHTS
-# points at a cached local model.safetensors; CI never downloads.
+# Real nano and atto checkpoint tests run only when
+# KOGUMO_CLS_NANO_WEIGHTS / KOGUMO_CLS_ATTO_WEIGHTS point at cached
+# local model.safetensors files; CI never downloads.
 
 .cls_make <- function(n = 900, k = 3, seed = 0, d = 5) {
   set.seed(seed)
@@ -44,8 +45,6 @@ test_that("string labels, threshold, and class cap", {
                           rep(1:11, 10),
                           backend = kogumo_stub_backend()),
     "2 to 10")
-  expect_error(kogumo_classifier_fit(dat$X, dat$y, tier = "atto"),
-               "atto is in training")
   expect_error(kogumo_classifier_fit(dat$X, dat$y, tier = "micro"),
                "classification tiers are")
 })
@@ -59,19 +58,20 @@ test_that("classification HF repos and published tiers", {
     "Nanite-Labs/nanites-kogumo-atto-tabular-classification")
   expect_true(is.na(kogumo_config("micro")$hf_classification_repo))
   expect_true(kogumo_config("nano")$classification_published)
-  expect_false(kogumo_config("atto")$classification_published)
+  expect_true(kogumo_config("atto")$classification_published)
   expect_identical(
     kogumo_config("nano")$hf_classification_revision,
     "f1d69d8a2162b9ded55a21c81706a005ace433a4")
-  expect_error(kogumo_download_weights("atto",
-                                       task = "classification"),
-               "atto is in training")
+  expect_identical(
+    kogumo_config("atto")$hf_classification_revision,
+    "fad75b175cde7a69b2775533055605abf9f3d50d")
   expect_error(kogumo_download_weights("micro",
                                        task = "classification"),
                "classification tiers are")
 })
 
 test_that("real nano checkpoint binary and multiclass", {
+  skip_if_no_torch_backend()
   weights <- Sys.getenv("KOGUMO_CLS_NANO_WEIGHTS")
   skip_if(weights == "", "cached nano safetensors not set")
   set.seed(1)
@@ -94,6 +94,84 @@ test_that("real nano checkpoint binary and multiclass", {
     expect_lt(kogumo_classification_metrics(
       y[(n + 1):length(y)], proba)$log_loss, 0.05)
   }
+})
+
+test_that("real atto checkpoint binary and multiclass", {
+  skip_if_no_torch_backend()
+  weights <- Sys.getenv("KOGUMO_CLS_ATTO_WEIGHTS")
+  skip_if(weights == "", "cached atto safetensors not set")
+  set.seed(1)
+  for (k in c(2, 5, 10)) {
+    centers <- matrix(rnorm(k * 6, sd = 3), k, 6)
+    y <- sample(rep(seq_len(k), 60))
+    X <- centers[y, ] + matrix(rnorm(length(y) * 6, sd = 0.5),
+                               ncol = 6)
+    n <- k * 40
+    fit <- kogumo_classifier_use(
+      X[seq_len(n), , drop = FALSE], y[seq_len(n)], tier = "atto",
+      weights_path = weights, num_estimators = 4, seed = 0)
+    proba <- predict(fit, X[(n + 1):length(y), , drop = FALSE],
+                     type = "prob")
+    pred <- predict(fit, X[(n + 1):length(y), , drop = FALSE],
+                    type = "class")
+    expect_identical(dim(proba), c(as.integer(length(y) - n),
+                                   as.integer(k)))
+    expect_gt(mean(pred == y[(n + 1):length(y)]), 0.95)
+    expect_lt(kogumo_classification_metrics(
+      y[(n + 1):length(y)], proba)$log_loss, 0.05)
+  }
+})
+
+test_that("real atto default load from seeded cache, no fetch", {
+  skip_if_no_torch_backend()
+  weights <- Sys.getenv("KOGUMO_CLS_ATTO_WEIGHTS")
+  skip_if(weights == "", "cached atto safetensors not set")
+  cache <- tempfile("kogumo-cache-")
+  dir.create(file.path(cache, "kogumo"), recursive = TRUE)
+  old <- Sys.getenv("R_USER_CACHE_DIR", unset = NA)
+  Sys.setenv(R_USER_CACHE_DIR = cache)
+  on.exit(if (is.na(old)) Sys.unsetenv("R_USER_CACHE_DIR") else
+    Sys.setenv(R_USER_CACHE_DIR = old))
+  dest <- file.path(tools::R_user_dir("kogumo", which = "cache"),
+                    "kogumo-atto-classification.safetensors")
+  dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
+  expect_true(file.copy(weights, dest))
+  # Cached file returns as-is; no download is attempted.
+  expect_identical(
+    as.character(kogumo_download_weights(
+      "atto", task = "classification")), dest)
+  expect_true(kogumo_weights_available("atto",
+                                       task = "classification"))
+  dat <- .cls_make(n = 200, k = 2, seed = 2)
+  fit <- kogumo_classifier_use(dat$X, dat$y, tier = "atto",
+                               num_estimators = 2, seed = 0)
+  proba <- predict(fit, dat$X[1:20, ], type = "prob")
+  expect_identical(dim(proba), c(20L, 2L))
+})
+
+test_that("real atto helpers calibration conformal boosting", {
+  skip_if_no_torch_backend()
+  weights <- Sys.getenv("KOGUMO_CLS_ATTO_WEIGHTS")
+  skip_if(weights == "", "cached atto safetensors not set")
+  dat <- .cls_make(n = 450, k = 3, seed = 1)
+  fit <- kogumo_classifier_use(dat$X, dat$y, tier = "atto",
+                               weights_path = weights,
+                               num_estimators = 2, seed = 0)
+  cal <- kogumo_calibrate_classifier(fit, dat$X, dat$y, cv = 3)
+  proba <- predict(cal, dat$X[1:30, ], type = "prob")
+  expect_identical(dim(proba), c(30L, 3L))
+  expect_true(all(abs(rowSums(proba) - 1) < 1e-9))
+  conf <- kogumo_conformal_classifier(fit, dat$X, dat$y,
+                                      alpha = 0.1, cv = 3)
+  sets <- kogumo_predict_sets(conf, dat$X[1:30, ])
+  expect_identical(dim(sets), c(30L, 3L))
+  expect_gte(min(rowSums(sets)), 1)
+  boost <- kogumo_boost_classifier(fit, dat$X, dat$y, cv = 3,
+                                   max_iter = 50)
+  expect_true("boost" %in% names(boost$gate))
+  proba <- predict(boost, dat$X[1:30, ], type = "prob")
+  expect_identical(dim(proba), c(30L, 3L))
+  expect_true(all(abs(rowSums(proba) - 1) < 1e-9))
 })
 
 test_that("metrics and reliability", {

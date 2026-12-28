@@ -6,7 +6,7 @@
 \alias{kogumo-package}
 \title{kogumo: tiny tabular foundation models, pure R torch}
 \description{
-A suite of little Kumo tabular foundation models (micro to zepto, 3.67M to 0.18M parameters), translated to the torch package for R. Regression tiers predict 99 quantiles in context; classification helpers cover 2 to 10 labels; nano classification weights are published and download by default, atto is in training. No Python, no reticulate, at runtime or otherwise. Includes native R implementations of probability calibration, conformal prediction sets, Caruana ensemble selection, gated log-odds boosting, CQR/Mondrian conformal calibration, and fine-tuning or diet training with optional teacher distillation. Weights are downloaded once from Hugging Face (Nanite-Labs) as safetensors and cached locally.
+A suite of little Kumo tabular foundation models (micro to zepto, 3.67M to 0.18M parameters), translated to the torch package for R. Regression tiers predict 99 quantiles in context; classification helpers cover 2 to 10 labels; nano and atto classification weights are published and download by default. No Python, no reticulate, at runtime or otherwise. Includes native R implementations of probability calibration, conformal prediction sets, Caruana ensemble selection, gated log-odds boosting, CQR/Mondrian conformal calibration, and fine-tuning or diet training with optional teacher distillation. Weights are downloaded once from Hugging Face (Nanite-Labs) as safetensors and cached locally.
 }
 \seealso{
 Useful links:

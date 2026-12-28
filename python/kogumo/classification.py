@@ -3,16 +3,17 @@
 
 Kogumo classification is the same shrunk Kumo Tabular Small backbone
 as regression with the upstream 10-class head; binary is the K=2
-special case, not a separate design. Nano classification weights
-are published (``Nanite-Labs/nanites-kogumo-nano-tabular-
-classification``, pinned revision in ``kogumo.config``) and download
-by default; atto is still in training:
+special case, not a separate design. Nano and atto classification
+weights are published (``Nanite-Labs/nanites-kogumo-<tier>-tabular-
+classification``, pinned revisions in ``kogumo.config``) and
+download by default:
 
 * ``KogumoClassifier()`` downloads nano ``model.safetensors`` on
-  first use and caches it through huggingface_hub.
+  first use and caches it through huggingface_hub;
+  ``KogumoClassifier(tier="atto")`` does the same for atto.
 * ``KogumoClassifier(checkpoint="...")`` loads a local classification
   checkpoint (``.safetensors`` or ``.pt``) through
-  ``NanoKumoClassifier``; required for atto until it publishes.
+  ``NanoKumoClassifier``, overriding the download.
 * ``KogumoClassifier(backend=...)`` accepts any object with
   ``predict_proba_context(X_context, y_codes, X_query) -> [n, K]``
   probabilities (or a plain callable with that signature).
@@ -47,8 +48,7 @@ from sklearn.base import BaseEstimator, ClassifierMixin, clone
 from sklearn.model_selection import StratifiedKFold
 from sklearn.utils.validation import check_is_fitted
 
-from kogumo.config import (CLS_TIERS, HF_CLASSIFICATION_REPOS,
-                           HF_CLASSIFICATION_REVISIONS, MAX_CLASSES,
+from kogumo.config import (CLS_TIERS, MAX_CLASSES,
                            PUBLISHED_CLS_TIERS)
 from kogumo.hgb import HGBClassifier
 from kogumo.sklearn_api import _as_numeric_matrix
@@ -707,7 +707,7 @@ def balanced_context_indices(y, max_rows=None, random_state=0):
 # follow the sorted class codes 0..K-1 of the context labels. A plain
 # callable with that signature works too. The checkpoint backend is
 # NanoKumoClassifier; the stub backend keeps every helper testable
-# while atto classification weights finish training.
+# without a checkpoint download.
 
 
 
@@ -800,7 +800,7 @@ class _CheckpointBackend:
                     config=self.tier, checkpoint=self.checkpoint,
                     device=device)
             else:
-                # Published tier (nano): pinned safetensors download,
+                # Published tier: pinned safetensors download,
                 # cached by huggingface_hub after first use.
                 self._model = NanoKumoClassifier.from_pretrained(
                     config=self.tier, device=device)
@@ -854,14 +854,13 @@ def _resolve_backend(backend, tier, checkpoint, device,
     if checkpoint is not None or tier in PUBLISHED_CLS_TIERS:
         return _CheckpointBackend(tier, checkpoint, device,
                                   num_estimators, random_state)
-    planned = HF_CLASSIFICATION_REPOS.get(tier, "nano/atto")
     raise ValueError(
-        f"no published classification checkpoint for {tier!r} yet "
-        f"(atto is in training; planned repo {planned} is a "
-        "placeholder, not downloadable): pass checkpoint=<local "
-        "file> or backend=<object with predict_proba_context> "
-        "(StubClassifierBackend for wiring/tests), or use "
-        "tier='nano' for the published checkpoint")
+        f"no published classification checkpoint for {tier!r}: "
+        "classification tiers are 'nano' and 'atto', both "
+        "published and downloading by default; pass "
+        "checkpoint=<local file> or backend=<object with "
+        "predict_proba_context> (StubClassifierBackend for "
+        "wiring/tests) for a custom checkpoint")
 
 
 def _backend_proba(backend, X_context, y_codes, X_query):
@@ -888,14 +887,12 @@ class KogumoClassifier(ClassifierMixin, BaseEstimator):
     Parameters
     ----------
     tier : {"nano", "atto"}, default="nano"
-        Classification checkpoint tier. Nano weights are published
-        and download by default; atto is in training and needs a
-        local ``checkpoint`` or ``backend``. Other tiers have no
+        Classification checkpoint tier. Nano and atto weights are
+        published and download by default. Other tiers have no
         classification checkpoint.
     checkpoint : str or None
         Local classification checkpoint file (.safetensors or .pt).
-        Overrides the nano download; required for atto unless
-        ``backend`` is given.
+        Overrides the tier download.
     backend : object or callable or None
         Adapter with ``predict_proba_context``; see module docstring.
         ``StubClassifierBackend()`` for tests and examples.

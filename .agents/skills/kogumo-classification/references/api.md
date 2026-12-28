@@ -1,13 +1,12 @@
 # Classification API cheatsheet
 
 Python and R expose the same classification surface for 2 to 10 labels.
-Nano classification weights are published at
-`Nanite-Labs/nanites-kogumo-nano-tabular-classification` (pinned
-revision, `model.safetensors`) and download by default. Atto is in
-training; `Nanite-Labs/nanites-kogumo-atto-tabular-classification`
-is a placeholder name, so atto needs a local checkpoint or explicit
-backend. The stub backend is for wiring and tests only. Nano
-benchmark evidence is pilot only (3 datasets, 30 splits each).
+Nano and atto classification weights are published at
+`Nanite-Labs/nanites-kogumo-nano-tabular-classification` and
+`Nanite-Labs/nanites-kogumo-atto-tabular-classification` (pinned
+revisions, `model.safetensors`) and download by default. The stub
+backend is for wiring and tests only. Nano and atto benchmark
+evidence is pilot only (3 datasets, 30 splits each, per tier).
 
 ## Core classifier
 
@@ -17,8 +16,8 @@ Python:
 from kogumo import KogumoClassifier, StubClassifierBackend
 
 model = KogumoClassifier(
-    tier="nano",                 # nano published, atto pending
-    checkpoint=None,             # local override; nano downloads
+    tier="nano",                 # or "atto"; both published
+    checkpoint=None,             # local override of download
     backend=None,                # StubClassifierBackend = wiring
     num_estimators=8,
     context_size=None,           # default cap 4096 context rows
@@ -41,8 +40,8 @@ library(kogumo)
 
 model <- kogumo_classifier_use(
   X_train, y_train,
-  tier = "nano",                 # nano published, atto pending
-  weights_path = NULL,           # local override; nano downloads
+  tier = "nano",                 # or "atto"; both published
+  weights_path = NULL,           # local override of download
   backend = NULL,                # kogumo_stub_backend() = wiring
   num_estimators = 8,
   context_size = NULL,           # default cap 4096 context rows

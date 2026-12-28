@@ -1,13 +1,13 @@
 Package: kogumo
 Title: Tiny Tabular Foundation Models for Regression and Classification, Pure R Torch
-Version: 0.9.1
+Version: 0.9.2
 Authors@R: person("Francis Thomas", "Hull", email = "frankiethull@proton.me", role = c("aut", "cre"))
 Description: A suite of little Kumo tabular foundation models (micro to
     zepto, 3.67M to 0.18M parameters), translated to the torch package
     for R. Regression tiers predict 99 quantiles in context;
-    classification helpers cover 2 to 10 labels; nano classification
-    weights are published and download by default, atto is in
-    training. No Python, no reticulate, at runtime or otherwise.
+    classification helpers cover 2 to 10 labels; nano and atto
+    classification weights are published and download by default.
+    No Python, no reticulate, at runtime or otherwise.
     Includes native R implementations of probability calibration,
     conformal prediction sets, Caruana ensemble selection, gated
     log-odds boosting, CQR/Mondrian conformal calibration, and

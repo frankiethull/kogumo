@@ -53,20 +53,19 @@ kogumo_config <- function(tier = "micro") {
   cfg$num_classes <- 0L
   cfg$max_classes <- 10L
   cfg$cls_tiers <- c("nano", "atto")
-  # Separate classification repos. Nano is published at the pinned
-  # revision and downloads by default; atto is a placeholder name
-  # only until its checkpoint publishes.
+  # Separate classification repos. Nano and atto are published at
+  # the pinned revisions and download by default.
   cfg$hf_classification_repo <- if (tier %in% cfg$cls_tiers) {
     sprintf("Nanite-Labs/nanites-kogumo-%s-tabular-classification", tier)
   } else {
     NA_character_
   }
-  cfg$hf_classification_revision <- if (tier == "nano") {
-    "f1d69d8a2162b9ded55a21c81706a005ace433a4"
-  } else {
-    NA_character_
-  }
-  cfg$classification_published <- tier == "nano"
+  cfg$hf_classification_revision <- switch(
+    tier,
+    nano = "f1d69d8a2162b9ded55a21c81706a005ace433a4",
+    atto = "fad75b175cde7a69b2775533055605abf9f3d50d",
+    NA_character_)
+  cfg$classification_published <- tier %in% cfg$cls_tiers
   cfg$quantile_levels <- seq(0.01, 0.99, by = 0.01)
   cfg$hf_repo <- sprintf("Nanite-Labs/nanites-kogumo-%s-tabular", tier)
   cfg
