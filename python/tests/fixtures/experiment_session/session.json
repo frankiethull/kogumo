@@ -1,0 +1,13 @@
+{
+  "created_utc": "2026-12-27T00:00:00Z",
+  "direction": "lower",
+  "max_experiments": 10,
+  "metric": "rmse",
+  "n_validation": 4,
+  "schema_version": 1,
+  "split_fingerprint": "47bfe0d34ba510c8a641200c705ef441",
+  "steering": [
+    "user: prefer small tiers"
+  ],
+  "task": "regression"
+}

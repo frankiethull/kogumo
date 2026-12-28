@@ -43,6 +43,12 @@ from kogumo.classification import (
 from kogumo.sklearn_api import KogumoRegressor
 from kogumo.sklearn_extensions import (CaruanaEnsemble, ConformalRegressor,
                                        ResidualBoostingRegressor)
+from kogumo.experiments import (ExperimentSession, add_steering,
+                                best_experiment,
+                                experiment_leaderboard,
+                                record_experiment, split_fingerprint,
+                                start_experiment_session,
+                                write_experiment_report)
 from kogumo.skills import install_skills, skills_path
 
 __all__ = ["DEFAULT_CONFIG", "HF_REPOS", "HF_CLASSIFICATION_REPOS",
@@ -82,4 +88,8 @@ __all__ = ["DEFAULT_CONFIG", "HF_REPOS", "HF_CLASSIFICATION_REPOS",
            "plot_calibration", "plot_classification_calibration",
            "plot_explanation",
            "plot_context_influence",
+           "ExperimentSession", "start_experiment_session",
+           "record_experiment", "add_steering", "best_experiment",
+           "experiment_leaderboard", "write_experiment_report",
+           "split_fingerprint",
            "install_skills", "skills_path"]

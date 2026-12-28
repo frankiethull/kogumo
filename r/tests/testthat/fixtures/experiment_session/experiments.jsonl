@@ -1,0 +1,4 @@
+{"config": {"estimator": "median"}, "kind": "baseline", "metrics": {"mae": 48.0}, "name": "median-baseline", "note": "", "score": 62.5, "seconds": 0.1, "split_fingerprint": "47bfe0d34ba510c8a641200c705ef441", "status": "success"}
+{"config": {"context_size": 16384, "seed": 0, "tier": "atto"}, "kind": "tier", "metrics": {"coverage80": 0.81, "mae": 44.5}, "name": "atto", "note": "", "score": 58.25, "seconds": 12.34, "split_fingerprint": "47bfe0d34ba510c8a641200c705ef441", "status": "success"}
+{"config": {"gate": true, "residual": "hgb", "tier": "atto"}, "kind": "boost", "metrics": {}, "name": "atto-hgb-boost", "note": "", "score": 57.9, "seconds": 15.0, "split_fingerprint": "47bfe0d34ba510c8a641200c705ef441", "status": "success"}
+{"config": {}, "kind": "features", "metrics": {}, "name": "broken-features", "note": "lookup join produced duplicate rows", "score": null, "seconds": 2.0, "split_fingerprint": "47bfe0d34ba510c8a641200c705ef441", "status": "failed"}
