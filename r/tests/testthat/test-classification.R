@@ -248,6 +248,7 @@ test_that("explainability frames", {
 
 test_that("finetune and diet classifier tiny torch paths", {
   skip_if_not_installed("torch")
+  skip_if_no_torch_backend()
   dat <- .cls_make(n = 240, k = 3, seed = 3, d = 4)
   model <- kogumo_classifier_model("atto")
   out <- kogumo_finetune_classifier(

@@ -25,6 +25,12 @@
   experiments skill warns that a boosted ensemble member
   multiplies loop cost by the ensemble fold count, measured at
   recommended settings.
+* Tests that instantiate torch modules now skip when the torch
+  backend (libtorch) is not installed, not only when the torch
+  package is missing. R-universe check environments install the
+  package without the backend; the classification finetune/diet
+  test errored there ("Lantern is not loaded") on 13 of 15
+  configs at 0.9.0.
 
 # kogumo 0.9.0
 
