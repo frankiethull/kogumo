@@ -2,8 +2,9 @@
 """Classification helper tests: synthetic binary/multiclass.
 
 StubClassifierBackend exercises the whole helper surface offline.
-Real nano checkpoint tests run only when KOGUMO_CLS_NANO_WEIGHTS
-points at a cached local model.safetensors, so CI never downloads.
+Real nano and atto checkpoint tests run only when
+KOGUMO_CLS_NANO_WEIGHTS / KOGUMO_CLS_ATTO_WEIGHTS point at cached
+local model.safetensors files, so CI never downloads.
 """
 import os
 
@@ -75,24 +76,25 @@ def test_classification_hf_repos_and_published_tiers():
         "nano": "Nanite-Labs/nanites-kogumo-nano-tabular-classification",
         "atto": "Nanite-Labs/nanites-kogumo-atto-tabular-classification",
     }
-    assert PUBLISHED_CLS_TIERS == ("nano",)
-    assert HF_CLASSIFICATION_REVISIONS["nano"] == \
-        "f1d69d8a2162b9ded55a21c81706a005ace433a4"
+    assert PUBLISHED_CLS_TIERS == ("nano", "atto")
+    assert HF_CLASSIFICATION_REVISIONS == {
+        "nano": "f1d69d8a2162b9ded55a21c81706a005ace433a4",
+        "atto": "fad75b175cde7a69b2775533055605abf9f3d50d",
+    }
 
 
-def test_classifier_atto_pending_message():
+def test_classifier_rejects_non_classification_tier():
     X, y, _ = make(n=100, k=2)
-    with pytest.raises(ValueError, match="atto is in training"):
-        KogumoClassifier(tier="atto").fit(X, y)
     with pytest.raises(ValueError, match="classification tiers are"):
         KogumoClassifier(tier="micro").fit(X, y)
 
 
-def test_classifier_nano_default_resolves_published_backend():
+@pytest.mark.parametrize("tier", ["nano", "atto"])
+def test_classifier_default_resolves_published_backend(tier):
     # Resolution only: no download until predict loads the backend.
     X, y, _ = make(n=100, k=2)
-    model = KogumoClassifier().fit(X, y)
-    assert model.backend_.tier == "nano"
+    model = KogumoClassifier(tier=tier).fit(X, y)
+    assert model.backend_.tier == tier
     assert model.backend_.checkpoint is None
 
 
@@ -118,6 +120,84 @@ def test_real_nano_checkpoint_binary_multiclass(k):
     assert np.allclose(proba.sum(axis=1), 1.0)
     assert (model.predict(X[n:]) == y[n:]).mean() > 0.95
     assert classification_metrics(y[n:], proba)["log_loss"] < 0.05
+
+
+@pytest.mark.skipif(
+    not os.environ.get("KOGUMO_CLS_ATTO_WEIGHTS"),
+    reason="set KOGUMO_CLS_ATTO_WEIGHTS to cached atto safetensors")
+@pytest.mark.parametrize("k", [2, 5, 10])
+def test_real_atto_checkpoint_binary_multiclass(k):
+    # Cached local file only; never downloads in tests. Same
+    # column-order guard as nano: probabilities in class-code
+    # order, not recipe-shuffled order.
+    rng = np.random.default_rng(1)
+    centers = rng.normal(scale=3, size=(k, 6))
+    y = np.tile(np.arange(k), 60)
+    rng.shuffle(y)
+    X = centers[y] + rng.normal(scale=0.5, size=(len(y), 6))
+    n = k * 40
+    model = KogumoClassifier(
+        tier="atto",
+        checkpoint=os.environ["KOGUMO_CLS_ATTO_WEIGHTS"],
+        num_estimators=4, random_state=0).use(X[:n], y[:n])
+    proba = model.predict_proba(X[n:])
+    assert proba.shape == (len(y) - n, k)
+    assert np.allclose(proba.sum(axis=1), 1.0)
+    assert (model.predict(X[n:]) == y[n:]).mean() > 0.95
+    assert classification_metrics(y[n:], proba)["log_loss"] < 0.05
+
+
+@pytest.mark.skipif(
+    not os.environ.get("KOGUMO_CLS_ATTO_WEIGHTS"),
+    reason="set KOGUMO_CLS_ATTO_WEIGHTS to cached atto safetensors")
+def test_real_atto_default_download_wiring_offline(monkeypatch):
+    # Default atto load resolves the pinned repo/revision and reads
+    # the seeded cache file; the hub call is stubbed, no fetch.
+    import huggingface_hub
+
+    seen = {}
+
+    def fake_download(**kwargs):
+        seen.update(kwargs)
+        return os.environ["KOGUMO_CLS_ATTO_WEIGHTS"]
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download",
+                        fake_download)
+    X, y, _ = make(n=200, k=2, seed=2)
+    model = KogumoClassifier(tier="atto", num_estimators=2,
+                             random_state=0).use(X, y)
+    proba = model.predict_proba(X[:20])
+    assert proba.shape == (20, 2)
+    assert seen["repo_id"] == \
+        "Nanite-Labs/nanites-kogumo-atto-tabular-classification"
+    assert seen["revision"] == \
+        "fad75b175cde7a69b2775533055605abf9f3d50d"
+    assert seen["filename"] == "model.safetensors"
+
+
+@pytest.mark.skipif(
+    not os.environ.get("KOGUMO_CLS_ATTO_WEIGHTS"),
+    reason="set KOGUMO_CLS_ATTO_WEIGHTS to cached atto safetensors")
+def test_real_atto_helpers_calibration_conformal_boosting():
+    X, y, _ = make(n=450, k=3, seed=1)
+    base = KogumoClassifier(
+        tier="atto",
+        checkpoint=os.environ["KOGUMO_CLS_ATTO_WEIGHTS"],
+        num_estimators=2, random_state=0)
+    calibrated = CalibratedClassifier(base, cv=3).fit(X, y)
+    proba = calibrated.predict_proba(X[:30])
+    assert proba.shape == (30, 3)
+    assert np.allclose(proba.sum(axis=1), 1.0)
+    conformal = ConformalClassifier(base, alpha=0.1, cv=3).fit(X, y)
+    sets = conformal.predict_sets(X[:30])
+    assert sets.shape == (30, 3)
+    assert sets.sum(axis=1).min() >= 1
+    boosted = LogOddsBoostingClassifier(
+        base, cv=3, max_iter=50).fit(X, y)
+    assert "boost" in boosted.gate_
+    proba = boosted.predict_proba(X[:30])
+    assert proba.shape == (30, 3)
+    assert np.allclose(proba.sum(axis=1), 1.0)
 
 
 def test_metrics_and_reliability():
@@ -294,6 +374,39 @@ def test_finetune_and_diet_tiny():
         diet_history["val_log_loss"])
     assert diet_history["config"]["n_validation_tables"] == 1
     _ = torch
+
+
+@pytest.mark.skipif(
+    not os.environ.get("KOGUMO_CLS_ATTO_WEIGHTS"),
+    reason="set KOGUMO_CLS_ATTO_WEIGHTS to cached atto safetensors")
+def test_real_atto_finetune_and_diet_smoke():
+    from kogumo.model import NanoKumoClassifier
+
+    X, y, centers = make(n=240, k=3, seed=3, d=4)
+    model = NanoKumoClassifier(
+        config="atto",
+        checkpoint=os.environ["KOGUMO_CLS_ATTO_WEIGHTS"])
+    _, history = finetune_classifier(
+        model, X, y, epochs=1, iters_per_epoch=1, context_size=96,
+        query_size=32, lr=1e-4)
+    assert history["best_val_log_loss"] == min(
+        history["val_log_loss"])
+    rng = np.random.default_rng(0)
+    tables = []
+    for t in range(6):
+        yy = rng.integers(0, 3, 160)
+        XX = centers[yy] + rng.normal(size=(160, 4)) + t * 0.05
+        frame = pd.DataFrame(XX, columns=list("abcd"))
+        frame["target"] = yy
+        tables.append(frame)
+    diet_model = NanoKumoClassifier(
+        config="atto",
+        checkpoint=os.environ["KOGUMO_CLS_ATTO_WEIGHTS"])
+    _, diet_history = diet_classifier(
+        diet_model, tables, steps=2, eval_every=1, context_size=96,
+        query_size=32, lr=1e-4)
+    assert diet_history["best_val_log_loss"] == min(
+        diet_history["val_log_loss"])
 
 
 def test_hgb_classifier_parity_fixture():

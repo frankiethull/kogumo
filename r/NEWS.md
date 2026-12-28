@@ -1,3 +1,23 @@
+# kogumo 0.9.2
+
+* Wire published atto classification weights as the default
+  download in both languages, mirroring nano: separate repo
+  `Nanite-Labs/nanites-kogumo-atto-tabular-classification`, pinned
+  revision fad75b1, `model.safetensors`, 10-class head, distilled
+  from the nano classification teacher on synthetic data only.
+  `kogumo_classifier_fit(tier = "atto")` and Python
+  `KogumoClassifier(tier="atto")` now download and cache atto
+  weights (classification cached separately from regression);
+  local checkpoints and explicit backends still override. No API
+  change, so this is a patch bump. Atto benchmark evidence is
+  pilot only: 3 TabArena classification datasets, 30 splits each,
+  context 4096, 4 estimators (anneal log loss 0.0283, MIC 0.4543,
+  blood-transfusion AUC about 0.746, 89/90 paired splits vs RF
+  defaults, model card); the full 38-dataset TabArena
+  classification run is pending for both tiers. Real-checkpoint
+  tests for atto run only when `KOGUMO_CLS_ATTO_WEIGHTS` points at
+  a cached local file, so CI never downloads.
+
 # kogumo 0.9.1
 
 * Experiment loop gains a fair external lane, both languages:
