@@ -176,21 +176,52 @@
   invisible(object)
 }
 
+# Refit like an existing fit on new context rows, preserving tier,
+# estimator count (or an explicit override), context cap, seed, and
+# the fit's current model weights, so fine-tuned or diet-trained
+# candidates refit with their adapted weights instead of silently
+# reverting to the published checkpoint. Mirrors Python clone().
+.kogumo_refit_like <- function(object, x, y,
+                               num_estimators = object$num_estimators) {
+  fit <- kogumo_use(x, y, tier = object$tier,
+                    num_estimators = num_estimators,
+                    context_size = object$context_size,
+                    weights_path = object$weights_path,
+                    seed = object$seed)
+  if (!is.null(object$model) && !is.null(fit$model)) {
+    .kogumo_restore_state(fit$model,
+                          .kogumo_snapshot_state(object$model))
+    fit$model$eval()
+  }
+  if (!is.null(object$terms)) fit$terms <- object$terms
+  fit
+}
+
 # Honest out-of-fold quantile predictions: each fold is predicted by
 # a fresh kogumo_use() whose context excludes that fold. This is the
 # shared engine under kogumo_oof(), kogumo_ensemble(), and
-# kogumo_boost(). Returns an n by 99 quantile matrix in row order.
+# kogumo_boost(). When `fit` is supplied, fold refits preserve its
+# seed, context cap, and current (possibly adapted) weights.
+# Returns an n by 99 quantile matrix in row order.
 .kogumo_oof_quantiles <- function(x, y, tier, num_estimators,
-                                  weights_path, fold_ids) {
+                                  weights_path, fold_ids,
+                                  fit = NULL, context_size = NULL) {
   q <- matrix(NA_real_, nrow = nrow(x), ncol = 99L)
   colnames(q) <- sprintf("q%03d", 1:99)
   for (k in sort(unique(fold_ids))) {
     held <- fold_ids == k
-    fit <- kogumo_use(x[!held, , drop = FALSE], y[!held],
-                      tier = tier,
-                      num_estimators = num_estimators,
-                      weights_path = weights_path)
-    q[held, ] <- predict(fit, new_data = x[held, , drop = FALSE],
+    fold_fit <- if (!is.null(fit)) {
+      .kogumo_refit_like(fit, x[!held, , drop = FALSE], y[!held],
+                         num_estimators = num_estimators)
+    } else {
+      kogumo_use(x[!held, , drop = FALSE], y[!held],
+                 tier = tier,
+                 num_estimators = num_estimators,
+                 context_size = context_size,
+                 weights_path = weights_path)
+    }
+    q[held, ] <- predict(fold_fit,
+                         new_data = x[held, , drop = FALSE],
                          type = "quantile")
   }
   q
@@ -224,7 +255,13 @@
 #' @param tier One of `kogumo_tiers()`.
 #' @param folds Number of folds.
 #' @param blocked Contiguous folds in row order instead of shuffled.
-#' @param num_estimators Estimators per fold refit.
+#' @param num_estimators Estimators per fold refit. Default 8,
+#'   matching the `kogumo_use()` default, so OOF predictions come
+#'   from the same-size ensemble as prediction. A smaller value is
+#'   an explicit speed approximation: residuals and intervals then
+#'   describe the reduced ensemble, not the deployed one.
+#' @param context_size Context cap per fold refit, mirroring
+#'   `kogumo_use()`. `NULL` uses the per-tier cap.
 #' @param weights_path Optional local safetensors file, passed to
 #'   every fold refit. Default downloads and caches from Hugging
 #'   Face.
@@ -238,8 +275,8 @@
 #' @export
 kogumo_oof <- function(x, y = NULL, data = NULL, tier = "zepto",
                        folds = 5, blocked = FALSE,
-                       num_estimators = 4, weights_path = NULL,
-                       seed = NULL) {
+                       num_estimators = 8, context_size = NULL,
+                       weights_path = NULL, seed = NULL) {
   tier <- match.arg(tier, kogumo_tiers())
   num_estimators <- .kogumo_check_count(num_estimators,
                                         "num_estimators")
@@ -255,7 +292,8 @@ kogumo_oof <- function(x, y = NULL, data = NULL, tier = "zepto",
   .kogumo_with_seed(seed, function() {
     fold_ids <- .kogumo_fold_ids(nrow(xy$x), folds, blocked)
     q <- .kogumo_oof_quantiles(xy$x, xy$y, tier, num_estimators,
-                               weights_path, fold_ids)
+                               weights_path, fold_ids,
+                               context_size = context_size)
     frame <- .as_tidy_frame(data.frame(
       .row = seq_len(nrow(xy$x)),
       y = xy$y,
@@ -267,6 +305,8 @@ kogumo_oof <- function(x, y = NULL, data = NULL, tier = "zepto",
       check.names = FALSE
     ))
     class(frame) <- c("kogumo_oof", class(frame))
+    attr(frame, "num_estimators") <- num_estimators
+    attr(frame, "tier") <- tier
     frame
   })
 }
@@ -384,12 +424,9 @@ kogumo_conformal <- function(object, calibration = NULL, y = NULL,
              "split at calibration_frac = ", calibration_frac)
       }
       cal <- sort(sample.int(n, n_cal))
-      fit <- kogumo_use(object$x_context[-cal, , drop = FALSE],
-                        object$y_context[-cal],
-                        tier = object$tier,
-                        num_estimators = object$num_estimators,
-                        weights_path = object$weights_path)
-      if (!is.null(object$terms)) fit$terms <- object$terms
+      fit <- .kogumo_refit_like(object,
+                                object$x_context[-cal, , drop = FALSE],
+                                object$y_context[-cal])
       list(fit = fit,
            x_cal = object$x_context[cal, , drop = FALSE],
            y_cal = object$y_context[cal],
@@ -516,17 +553,14 @@ print.kogumo_conformal <- function(x, ...) {
 #' Caruana ensemble selection over kogumo fits
 #'
 #' Builds honest out-of-fold median predictions for each candidate
-#' fit (each fold refit with that candidate's tier, estimator
-#' count, and stored `weights_path`), then runs Caruana greedy
+#' fit (each fold refit preserving that candidate's tier, estimator
+#' count, context cap, seed, and current model weights, including
+#' fine-tuned or diet-trained weights), then runs Caruana greedy
 #' selection with replacement (`kogumo_caruana()`) on the median
 #' predictions. The median is the selection target throughout, so
 #' weights describe point-prediction skill, not interval skill.
 #' Candidates are typically tiers, sometimes the same tier at
-#' different context lengths or seeds. A fine-tuned candidate is
-#' refit from its stored `weights_path` for the OOF pass, which is
-#' the pre-fine-tuning checkpoint unless the adapted weights were
-#' saved and reloaded through `weights_path`; prediction still uses
-#' the candidate object as supplied.
+#' different context lengths or seeds.
 #'
 #' @param fits Named list of `kogumo_fit` objects. Unnamed entries
 #'   are named by tier and position.
@@ -575,7 +609,8 @@ kogumo_ensemble <- function(fits, data = NULL, y = NULL, folds = 5,
       fit <- fits[[i]]
       q <- .kogumo_oof_quantiles(xy$x, xy$y, fit$tier,
                                  fit$num_estimators,
-                                 fit$weights_path, fold_ids)
+                                 fit$weights_path, fold_ids,
+                                 fit = fit)
       oof[, i] <- q[, 50L]
     }
     sel <- kogumo_caruana(oof, xy$y)
@@ -728,11 +763,22 @@ print.kogumo_ensemble <- function(x, ...) {
 #' @param hgb_max_iter,hgb_learning_rate,hgb_max_leaf_nodes
 #'   Tree corrector hyperparameters when `residual = "hgb"`,
 #'   defaults 200, 0.06, 31, mirroring Python `HGBRegressor`.
+#' @param oof_num_estimators Estimators for the base OOF pass only.
+#'   `NULL` (default) inherits the fit's `num_estimators`, so OOF
+#'   and predict use the same-size ensemble. A smaller value is an
+#'   explicit speed approximation: residuals, gate, and shrinkage
+#'   are estimated on the reduced predictor while prediction keeps
+#'   the full count, and the residual pass always runs at the full
+#'   count. Evidence is narrow: an hgb residual delta fit against
+#'   2-estimator OOF transferred to an 8-estimator ensemble on 28
+#'   atto TabArena splits (geo RMSE ratio 0.9794, 15 wins, 0
+#'   losses, 13 ties). No evidence covers self-boost residual
+#'   passes, Caruana, conformal, calibration, or classification.
 #' @return Object of class `kogumo_boost` with the `base` fit (also
 #'   `fit`), `residual_fit` or `NULL`, the `gate` result,
-#'   `resid_corr`, chosen `shrinkage`, `active`, `residual`, and
-#'   OOF RMSE before (`base_oof_rmse`) and after (`oof_rmse`)
-#'   boosting.
+#'   `resid_corr`, chosen `shrinkage`, `active`, `residual`,
+#'   `num_estimators`, `oof_num_estimators`, and OOF RMSE before
+#'   (`base_oof_rmse`) and after (`oof_rmse`) boosting.
 #' @export
 kogumo_boost <- function(object, data = NULL, y = NULL, folds = 5,
                          blocked = FALSE, min_corr = 0,
@@ -741,7 +787,8 @@ kogumo_boost <- function(object, data = NULL, y = NULL, folds = 5,
                          shrinkage = "auto",
                          hgb_max_iter = 200,
                          hgb_learning_rate = 0.06,
-                         hgb_max_leaf_nodes = 31) {
+                         hgb_max_leaf_nodes = 31,
+                         oof_num_estimators = NULL) {
   .kogumo_check_fit(object)
   residual <- match.arg(residual)
   if (!identical(shrinkage, "auto") &&
@@ -749,12 +796,18 @@ kogumo_boost <- function(object, data = NULL, y = NULL, folds = 5,
         is.finite(shrinkage) && shrinkage >= 0 && shrinkage <= 1)) {
     stop("shrinkage must be \"auto\" or a number in [0, 1]")
   }
+  oof_count <- if (is.null(oof_num_estimators)) {
+    object$num_estimators
+  } else {
+    .kogumo_check_count(oof_num_estimators, "oof_num_estimators")
+  }
   xy <- .kogumo_resolve_xy(object, data, y)
   .kogumo_with_seed(seed, function() {
     fold_ids <- .kogumo_fold_ids(nrow(xy$x), folds, blocked)
     base_q <- .kogumo_oof_quantiles(xy$x, xy$y, object$tier,
-                                    object$num_estimators,
-                                    object$weights_path, fold_ids)
+                                    oof_count,
+                                    object$weights_path, fold_ids,
+                                    fit = object)
     base_oof <- base_q[, 50L]
     residuals <- xy$y - base_oof
     resid_oof <- if (residual == "hgb") {
@@ -773,7 +826,8 @@ kogumo_boost <- function(object, data = NULL, y = NULL, folds = 5,
     } else {
       resid_q <- .kogumo_oof_quantiles(xy$x, residuals, object$tier,
                                        object$num_estimators,
-                                       object$weights_path, fold_ids)
+                                       object$weights_path, fold_ids,
+                                       fit = object)
       resid_q[, 50L]
     }
     gate <- kogumo_boost_gate(base_oof, resid_oof, xy$y,
@@ -793,9 +847,7 @@ kogumo_boost <- function(object, data = NULL, y = NULL, folds = 5,
                    learning_rate = hgb_learning_rate,
                    max_leaf_nodes = hgb_max_leaf_nodes)
       } else {
-        kogumo_use(xy$x, residuals, tier = object$tier,
-                   num_estimators = object$num_estimators,
-                   weights_path = object$weights_path)
+        .kogumo_refit_like(object, xy$x, residuals)
       }
     }
     structure(
@@ -804,6 +856,8 @@ kogumo_boost <- function(object, data = NULL, y = NULL, folds = 5,
            gate = gate, resid_corr = gate$resid_corr,
            shrinkage = chosen, shrinkage_detail = shrink,
            active = active,
+           num_estimators = object$num_estimators,
+           oof_num_estimators = oof_count,
            base_oof_rmse = shrink$base_rmse,
            oof_rmse = if (active) oof_rmse_chosen else shrink$base_rmse,
            fold = fold_ids, blocked = isTRUE(blocked)),
@@ -851,6 +905,14 @@ predict.kogumo_boost <- function(object, new_data,
 #' @rdname kogumo_boost
 #' @export
 print.kogumo_boost <- function(x, ...) {
+  if (!is.null(x$oof_num_estimators) &&
+      !is.null(x$num_estimators) &&
+      x$oof_num_estimators != x$num_estimators) {
+    cat(sprintf(
+      paste0("note: base OOF used %d estimators, predict uses %d ",
+             "(opt-in speed approximation)\n"),
+      x$oof_num_estimators, x$num_estimators))
+  }
   if (isTRUE(x$active)) {
     cat(sprintf(
       paste0("kogumo boost: active, residual correlation %.3f, ",

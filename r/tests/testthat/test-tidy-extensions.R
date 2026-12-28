@@ -181,3 +181,33 @@ test_that("boost returns a gated object and predicts either way", {
   expect_match(out, "kogumo boost:")
   expect_error(kogumo_weights(boosted), "kogumo_ensemble")
 })
+
+test_that("estimator defaults hold OOF count equal to predict count", {
+  expect_identical(formals(kogumo_oof)$num_estimators, 8)
+  expect_identical(formals(kogumo_fit.default)$num_estimators, 8L)
+  expect_null(formals(kogumo_boost)$oof_num_estimators)
+  expect_identical(.kogumo_context_cap("zepto"), 8192L)
+  expect_identical(.kogumo_context_cap("atto"), 16384L)
+  expect_identical(.kogumo_context_cap("micro"), 4096L)
+  expect_identical(.kogumo_context_cap("atto", 100), 100L)
+  expect_error(.kogumo_context_cap("atto", 0), "context_size")
+  fake <- structure(list(num_estimators = 8L), class = "kogumo_fit")
+  expect_error(kogumo_boost(fake, oof_num_estimators = 0),
+               "oof_num_estimators")
+  expect_error(kogumo_boost(fake, oof_num_estimators = 2.5),
+               "oof_num_estimators")
+})
+
+test_that("boost records inherited and opt-in OOF estimator counts", {
+  fx <- .tidy_fixture()
+  default <- kogumo_boost(fx$fit, folds = 2, seed = 5L,
+                          residual = "hgb")
+  expect_identical(default$num_estimators, fx$fit$num_estimators)
+  expect_identical(default$oof_num_estimators,
+                   fx$fit$num_estimators)
+  reduced <- kogumo_boost(fx$fit, folds = 2, seed = 5L,
+                          residual = "hgb", oof_num_estimators = 1L)
+  expect_identical(reduced$oof_num_estimators, 1L)
+  expect_identical(reduced$base$num_estimators,
+                   fx$fit$num_estimators)
+})

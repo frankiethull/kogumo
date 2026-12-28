@@ -113,7 +113,7 @@ with torch.inference_mode():
         x_context=...,  # sdm.TableTensor of labeled train rows (features only)
         y_context=...,  # sdm.TableTensor of train targets (numerical)
         x_query=...,    # sdm.TableTensor of rows to predict
-        num_estimators=4,
+        num_estimators=8,
     )
 q = out.numerical.float().cpu().numpy()   # [n_query, 99] quantiles q001..q099
 point_prediction = q.mean(axis=-1)         # or median: np.median(q, axis=-1)
@@ -552,7 +552,7 @@ For many query batches against one context, use `fit`/`predict`, the
 context keys/values are cached and replayed instead of recomputed:
 
 ```python
-model.fit(x=context_table, y=context_targets, num_estimators=4)
+model.fit(x=context_table, y=context_targets, num_estimators=8)
 out = model.predict(query_table)   # fast; repeat as needed
 model.clear()                      # drop the cache
 ```

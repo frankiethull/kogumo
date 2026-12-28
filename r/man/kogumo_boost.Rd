@@ -18,7 +18,8 @@ kogumo_boost(
   shrinkage = "auto",
   hgb_max_iter = 200,
   hgb_learning_rate = 0.06,
-  hgb_max_leaf_nodes = 31
+  hgb_max_leaf_nodes = 31,
+  oof_num_estimators = NULL
 )
 
 \method{predict}{kogumo_boost}(object, new_data, type = c("numeric", "median"), ...)
@@ -65,6 +66,18 @@ a refusing gate. Mirrors Python.}
 \item{hgb_max_iter, hgb_learning_rate, hgb_max_leaf_nodes}{Tree corrector hyperparameters when \code{residual = "hgb"},
 defaults 200, 0.06, 31, mirroring Python \code{HGBRegressor}.}
 
+\item{oof_num_estimators}{Estimators for the base OOF pass only.
+\code{NULL} (default) inherits the fit's \code{num_estimators}, so OOF
+and predict use the same-size ensemble. A smaller value is an
+explicit speed approximation: residuals, gate, and shrinkage
+are estimated on the reduced predictor while prediction keeps
+the full count, and the residual pass always runs at the full
+count. Evidence is narrow: an hgb residual delta fit against
+2-estimator OOF transferred to an 8-estimator ensemble on 28
+atto TabArena splits (geo RMSE ratio 0.9794, 15 wins, 0
+losses, 13 ties). No evidence covers self-boost residual
+passes, Caruana, conformal, calibration, or classification.}
+
 \item{new_data}{Data frame or matrix of query features, in the
 shape the base fit accepts.}
 
@@ -77,9 +90,9 @@ shape the base fit accepts.}
 \value{
 Object of class \code{kogumo_boost} with the \code{base} fit (also
 \code{fit}), \code{residual_fit} or \code{NULL}, the \code{gate} result,
-\code{resid_corr}, chosen \code{shrinkage}, \code{active}, \code{residual}, and
-OOF RMSE before (\code{base_oof_rmse}) and after (\code{oof_rmse})
-boosting.
+\code{resid_corr}, chosen \code{shrinkage}, \code{active}, \code{residual},
+\code{num_estimators}, \code{oof_num_estimators}, and OOF RMSE before
+(\code{base_oof_rmse}) and after (\code{oof_rmse}) boosting.
 
 Numeric vector.
 }

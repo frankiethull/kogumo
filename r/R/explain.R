@@ -68,9 +68,16 @@
 # reseeds the RNG stream.
 .kogumo_refit_context <- function(object, x_context, y_context,
                                   seed) {
-  kogumo_use(x_context, y_context, tier = object$tier,
-             num_estimators = object$num_estimators,
-             weights_path = object$weights_path, seed = seed)
+  fit <- kogumo_use(x_context, y_context, tier = object$tier,
+                    num_estimators = object$num_estimators,
+                    context_size = object$context_size,
+                    weights_path = object$weights_path, seed = seed)
+  if (!is.null(object$model) && !is.null(fit$model)) {
+    .kogumo_restore_state(fit$model,
+                          .kogumo_snapshot_state(object$model))
+    fit$model$eval()
+  }
+  fit
 }
 
 # Resolve a feature given as a name or a column index.

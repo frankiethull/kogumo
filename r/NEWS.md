@@ -1,3 +1,30 @@
+# kogumo 0.10.0
+
+* Estimator-count parity cleanup, both languages. R `kogumo_oof()`
+  now defaults to 8 estimators, matching `kogumo_use()` and the
+  Python wrappers, instead of a silent 4. R regression gains the
+  per-tier context cap and `context_size` argument Python already
+  had (zepto 8192, atto 16384, others 4096, most recent rows
+  kept), stores `seed` and `context_size` on the fit, and OOF,
+  ensemble, conformal, boost, and explain refits preserve the
+  fit's current weights, so fine-tuned or diet-trained candidates
+  no longer revert to the published checkpoint during refits.
+  Python examples and README snippets now run the recommended 8
+  estimators, matching the R vignettes.
+* Secondary opt-in speed trick, both languages:
+  `oof_num_estimators` on `ResidualBoostingRegressor` and
+  `kogumo_boost()`, default `None`/`NULL` inheriting the fit
+  count so default behavior is unchanged. A smaller value reduces
+  only the base OOF pass; residuals, gate, and shrinkage are then
+  estimated on the reduced predictor while prediction keeps the
+  full count, and the chosen counts are recorded on the fit.
+  Evidence covers the hgb corrector only (2-estimator OOF delta
+  transferred to an 8-estimator ensemble, 28 atto splits, geo
+  RMSE ratio 0.9794, 15/0/13); no evidence for self-boost
+  residual passes, Caruana, conformal, calibration, or
+  classification. Experiment reporting checklist now records
+  `oof_num_estimators`.
+
 # kogumo 0.9.2
 
 * Wire published atto classification weights as the default

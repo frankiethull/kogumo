@@ -60,17 +60,14 @@ Numeric vector, or 99-quantile matrix for \code{"quantile"}.
 }
 \description{
 Builds honest out-of-fold median predictions for each candidate
-fit (each fold refit with that candidate's tier, estimator
-count, and stored \code{weights_path}), then runs Caruana greedy
+fit (each fold refit preserving that candidate's tier, estimator
+count, context cap, seed, and current model weights, including
+fine-tuned or diet-trained weights), then runs Caruana greedy
 selection with replacement (\code{kogumo_caruana()}) on the median
 predictions. The median is the selection target throughout, so
 weights describe point-prediction skill, not interval skill.
 Candidates are typically tiers, sometimes the same tier at
-different context lengths or seeds. A fine-tuned candidate is
-refit from its stored \code{weights_path} for the OOF pass, which is
-the pre-fine-tuning checkpoint unless the adapted weights were
-saved and reloaded through \code{weights_path}; prediction still uses
-the candidate object as supplied.
+different context lengths or seeds.
 
 Weighted combination of the member fits, skipping zero-weight
 members. \code{"numeric"} is the weighted mean of member numeric

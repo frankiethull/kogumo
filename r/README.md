@@ -427,7 +427,7 @@ Suggests only); the frames stay the source of truth.
 | readable conformal | `ConformalRegressor` | `kogumo_conformal()` |
 | readable ensemble | `CaruanaEnsemble` | `kogumo_ensemble()`, `kogumo_weights()` |
 | readable boosting | `ResidualBoostingRegressor` | `kogumo_boost()` |
-| out-of-fold predictions | cross-validation over `use()` | `kogumo_oof()` |
+| out-of-fold predictions | cross-validation over `use()`, inherits estimator count | `kogumo_oof()`, default 8 estimators |
 | save adapted weights | `save_checkpoint(model, path)` | `kogumo_save_weights(object, path)` |
 | permutation importance | `permutation_importance(scope="query"/"context"/"both")` | `kogumo_importance(scope = ...)` |
 | PDP / ALE | `partial_dependence()`, `ale()` | `kogumo_pdp()`, `kogumo_ale()` |

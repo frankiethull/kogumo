@@ -18,9 +18,14 @@
 #' @param tier One of `kogumo_tiers()`.
 #' @param num_estimators Number of ensemble estimators. Each uses a
 #'   different preprocessing option, sign flips, and column order.
+#' @param context_size Maximum labeled rows kept as context. `NULL`
+#'   uses the per-tier cap mirroring Python (zepto 8192, atto 16384,
+#'   others 4096); when data exceeds the cap the most recent rows
+#'   are kept.
 #' @param weights_path Optional local safetensors file. Default
 #'   downloads and caches from Hugging Face.
-#' @param seed Optional RNG seed for estimator randomization.
+#' @param seed Optional RNG seed for estimator randomization. Stored
+#'   on the fit so OOF refits reuse it.
 #' @param ... Passed to methods.
 #' @param formula Model formula, for the formula interface.
 #' @return Object of class `kogumo_fit`.
@@ -35,12 +40,20 @@ kogumo_use <- kogumo_fit
 #' @export
 kogumo_fit.default <- function(x, y, tier = "zepto",
                                num_estimators = 8L,
+                               context_size = NULL,
                                weights_path = NULL, seed = NULL,
                                ...) {
   x <- as.matrix(x)
   if (!is.numeric(x)) stop("features must be numeric")
   y <- as.numeric(y)
   if (nrow(x) != length(y)) stop("x and y length mismatch")
+  tier <- match.arg(tier, kogumo_tiers())
+  context_cap <- .kogumo_context_cap(tier, context_size)
+  if (nrow(x) > context_cap) {
+    keep <- seq.int(nrow(x) - context_cap + 1L, nrow(x))
+    x <- x[keep, , drop = FALSE]
+    y <- y[keep]
+  }
   if (!is.null(seed)) set.seed(seed)
   recipe <- .kogumo_recipe_fit(x, y, num_estimators)
   model <- kogumo_model(tier)
@@ -51,6 +64,9 @@ kogumo_fit.default <- function(x, y, tier = "zepto",
          x_context = x, y_context = y,
          feature_names = colnames(x),
          num_estimators = num_estimators,
+         context_size = context_size,
+         context_cap = context_cap,
+         seed = seed,
          weights_path = weights_path),
     class = "kogumo_fit"
   )
@@ -60,6 +76,7 @@ kogumo_fit.default <- function(x, y, tier = "zepto",
 #' @export
 kogumo_fit.formula <- function(formula, data, tier = "zepto",
                                num_estimators = 8L,
+                               context_size = NULL,
                                weights_path = NULL, seed = NULL,
                                ...) {
   frame <- stats::model.frame(formula, data = data,
@@ -70,6 +87,7 @@ kogumo_fit.formula <- function(formula, data, tier = "zepto",
   if (!is.na(intercept)) x <- x[, -intercept, drop = FALSE]
   fit <- kogumo_fit.default(x, y, tier = tier,
                             num_estimators = num_estimators,
+                            context_size = context_size,
                             weights_path = weights_path, seed = seed)
   fit$terms <- stats::terms(formula, data = data)
   fit

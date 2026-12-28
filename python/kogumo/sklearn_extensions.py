@@ -843,6 +843,21 @@ class ResidualBoostingRegressor(RegressorMixin, BaseEstimator):
         Minimum out-of-fold residual correlation required to boost.
         Boosting is allowed only when the correlation is strictly
         greater.
+    oof_num_estimators : int or None, default=None
+        Estimators for the base out-of-fold pass only. None inherits
+        the base estimator's ``num_estimators``, so OOF and predict
+        use the same-size ensemble. A smaller value is an explicit
+        speed approximation: residuals, gate, and shrinkage are then
+        estimated on the reduced predictor while prediction keeps
+        the full count. Evidence is narrow: an hgb residual delta fit
+        against 2-estimator OOF transferred to an 8-estimator
+        ensemble on 28 atto TabArena splits (geo RMSE ratio 0.9794,
+        15 wins, 0 losses, 13 ties). No evidence covers self-boost
+        residual passes, Caruana, conformal, calibration, or
+        classification, so this argument exists on the boosting
+        wrapper only and the residual pass always runs at the full
+        count. Requires a base estimator with a ``num_estimators``
+        parameter.
 
     Attributes
     ----------
@@ -862,6 +877,12 @@ class ResidualBoostingRegressor(RegressorMixin, BaseEstimator):
         Out-of-fold residual correlation (same as gate_.resid_corr).
     base_oof_rmse_ : float
         Out-of-fold RMSE of the unboosted base estimator.
+    num_estimators_ : int or None
+        Base estimator count used at predict time, when the base
+        estimator exposes one.
+    oof_num_estimators_ : int or None
+        Estimator count used for the base OOF pass. Equals
+        ``num_estimators_`` unless the opt-in reduction was used.
     oof_rmse_ : float
         Out-of-fold RMSE at the effective shrinkage.
     n_features_in_ : int
@@ -901,12 +922,14 @@ class ResidualBoostingRegressor(RegressorMixin, BaseEstimator):
         cv=5,
         shrinkage="auto",
         min_corr=0.0,
+        oof_num_estimators=None,
     ):
         self.estimator = estimator
         self.residual_estimator = residual_estimator
         self.cv = cv
         self.shrinkage = shrinkage
         self.min_corr = min_corr
+        self.oof_num_estimators = oof_num_estimators
 
     def fit(self, X, y):
         """Run the gate on OOF predictions, refit, return self."""
@@ -942,7 +965,33 @@ class ResidualBoostingRegressor(RegressorMixin, BaseEstimator):
         else:
             residual_template = clone(self.residual_estimator)
 
-        base_oof = _oof_predict(base_template, X, y, cv)
+        if self.oof_num_estimators is not None and (
+            isinstance(self.oof_num_estimators, bool)
+            or not isinstance(self.oof_num_estimators,
+                              (int, np.integer))
+            or self.oof_num_estimators < 1
+        ):
+            raise ValueError(
+                "oof_num_estimators must be a positive int or None, "
+                f"got {self.oof_num_estimators!r}."
+            )
+        base_count = getattr(base_template, "num_estimators", None)
+        if self.oof_num_estimators is None:
+            oof_template = base_template
+            oof_count = base_count
+        else:
+            if base_count is None or not hasattr(
+                    base_template, "set_params"):
+                raise ValueError(
+                    "oof_num_estimators requires a base estimator "
+                    "with a num_estimators parameter; "
+                    f"{type(base_template).__name__} does not expose "
+                    "one."
+                )
+            oof_template = clone(base_template).set_params(
+                num_estimators=int(self.oof_num_estimators))
+            oof_count = int(self.oof_num_estimators)
+        base_oof = _oof_predict(oof_template, X, y, cv)
         residuals = y - base_oof  # NaN where the splitter never tested
         resid_oof = _oof_predict(residual_template, X, residuals, cv)
         # Gate and shrinkage run on rows both passes covered. With a
@@ -993,6 +1042,10 @@ class ResidualBoostingRegressor(RegressorMixin, BaseEstimator):
             self.shrinkage_ = 0.0
             self.oof_rmse_ = base_oof_rmse
         self.gate_ = gate
+        self.num_estimators_ = (
+            int(base_count) if base_count is not None else None)
+        self.oof_num_estimators_ = (
+            int(oof_count) if oof_count is not None else None)
         self.resid_corr_ = float(gate.resid_corr)
         self.base_oof_rmse_ = base_oof_rmse
         _set_feature_attrs(self, names, n_features)
