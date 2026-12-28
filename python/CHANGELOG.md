@@ -4,6 +4,50 @@ Python package changes, newest first. The R package records the
 same releases in `r/NEWS.md`; both packages version together in
 lockstep features, with independent version numbers.
 
+## 1.7.0
+
+* Add classification helpers for 2 to 10 labels in both languages,
+  with published nano classification weights downloading by default
+  and atto still in training. Python gains `KogumoClassifier` with `use()` / `fit()`,
+  `predict_proba()` returning `[n, K]`, binary threshold and multiclass
+  cost-matrix decisions, and `predict_topk()`; R gains
+  `kogumo_classifier_use()` / `kogumo_classifier_fit()`,
+  `predict(..., type = "prob")`, and `kogumo_predict_topk()`. Local
+  checkpoints (`checkpoint=` / `weights_path=`) and explicit probability
+  backends plug into the same surface. The stub backend is wiring only,
+  never performance evidence, and fitting without a checkpoint or
+  backend stops plainly.
+* Add OOF probability calibration (temperature, vector, Dirichlet,
+  binary Platt and isotonic one-vs-rest, auto selection by cross-fitted
+  log loss), reliability tables, ECE, Brier score, log loss, OvR AUC,
+  threshold tuning, decision curves, expected-cost decisions, class
+  weights, prior correction, and balanced context in both languages.
+* Add gated log-odds boosting, Caruana ensemble selection by log loss
+  or OvR AUC, and APS/RAPS conformal prediction sets. The vendored
+  hgb.cpp core gains logistic loss, sample weights, and init offsets;
+  binary boosting uses one logistic booster on base log-odds, while
+  multiclass boosting is one-vs-rest logistic boosters renormalized by
+  softmax, not a joint softmax booster. Cross-fitted OOF log loss gates
+  shrinkage in both languages, with a self-boost option. A shared
+  logistic parity fixture proves Python and R scores agree to <1e-9.
+* Add cross-entropy fine-tuning with optional teacher-probability
+  distillation, stage-3 diet training with mixed donor context and
+  held-table log-loss selection, permutation importance by log-loss
+  increase, class-probability PDP, and reliability plots.
+* Ship a bundled `kogumo-classification` agent skill beside
+  `kogumo-regression`, synced into both packages, plus a Python wiring
+  example and an R classification vignette. Nano benchmark evidence
+  is pilot only (3 TabArena classification datasets, 30 splits each,
+  model card); full TabArena classification is pending.
+* Wire published nano classification weights as the default download
+  in both languages: separate repo
+  `Nanite-Labs/nanites-kogumo-nano-tabular-classification`, pinned
+  revision f1d69d8, `model.safetensors`, 10-class head. Atto repo
+  name stays placeholder config until its checkpoint publishes.
+  Python output columns are reordered from sdm recipe labels into
+  class-code order; real-checkpoint tests are gated on a cached
+  local file so CI never downloads.
+
 ## 1.6.0
 
 * Add vendored hgb.cpp histogram gradient boosting as an opt-in

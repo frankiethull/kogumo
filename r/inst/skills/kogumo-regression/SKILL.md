@@ -1,6 +1,6 @@
 ---
 name: kogumo-regression
-description: Use kogumo, tiny pretrained tabular foundation models, to solve tabular regression problems in Python or R, especially when prediction intervals or quantile forecasts matter, data is small to medium, or a strong no-training baseline is needed. Covers tier choice, context semantics, honest evaluation, conformal intervals, ensembling, gated boosting, fine-tuning limits, stage-3 diet training on a family of related tables, and explainability. Regression only, not classification.
+description: Use kogumo, tiny pretrained tabular foundation models, to solve tabular regression problems in Python or R, especially when prediction intervals or quantile forecasts matter, data is small to medium, or a strong no-training baseline is needed. Covers tier choice, context semantics, honest evaluation, conformal intervals, ensembling, gated boosting, fine-tuning limits, stage-3 diet training on a family of related tables, and explainability. For classification up to 10 labels, use the kogumo-classification skill.
 ---
 
 # Solving regression problems with kogumo
@@ -32,8 +32,9 @@ Good fit:
 
 Poor fit:
 
-- Classification. Kogumo is regression only; do not threshold the
-  median and call it a classifier.
+- Classification. Use the kogumo-classification skill and the
+  classification head (up to 10 labels); do not threshold the
+  regression median and call it a classifier.
 - Text, image, or sequence inputs. Features must be numerical;
   encode categoricals yourself first (one-hot or target encoding
   computed inside the training fold only).

@@ -15,7 +15,10 @@
 # residual learner stays kogumo itself, and the out-of-fold gate
 # decides whether any correction is applied at all.
 #
-# Limits: squared loss only, numeric features only, no categorical
+# kogumo_hgb_classifier() is the binary logistic sibling (gradient
+# p - y, hessian p(1-p)); multiclass boosting is one logistic
+# booster per class, one-vs-rest, in classification.R. Numeric
+# features only, no categorical
 # splits or monotonic constraints. A residual corrector, not a
 # general gradient boosting replacement. NA and infinite feature
 # values go to a learned missing direction at each split; targets
@@ -25,10 +28,10 @@
                                max_leaf_nodes, min_samples_leaf,
                                l2_regularization, max_bins,
                                early_stopping, validation_fraction,
-                               n_iter_no_change, seed) {
+                               n_iter_no_change, seed, loss = 0) {
   c(max_iter, learning_rate, max_leaf_nodes, min_samples_leaf,
     l2_regularization, max_bins, as.numeric(early_stopping),
-    validation_fraction, n_iter_no_change, seed)
+    validation_fraction, n_iter_no_change, seed, loss)
 }
 
 .kogumo_hgb_matrix <- function(x, feature_names = NULL) {
@@ -55,9 +58,11 @@
 #' `kogumo_boost(residual = "hgb")`, where it acts as an external
 #' tree residual corrector behind the out-of-fold gate; on the
 #' census income many-table testbed that captured about six times
-#' the pinball gain of self-boosting. Squared loss only, numeric
-#' features only; NA and infinite values take a learned missing
-#' direction at each split.
+#' the pinball gain of self-boosting. Numeric features only; NA and
+#' infinite values take a learned missing direction at each split.
+#' `sample_weight` multiplies gradient and hessian; `init_offset`
+#' is a per-row starting score (base log-odds for logistic residual
+#' boosting), in which case predictions are the correction alone.
 #'
 #' @param x Numeric matrix or data frame of features.
 #' @param y Numeric response vector, finite.
@@ -73,6 +78,9 @@
 #' @param n_iter_no_change Early-stopping patience.
 #' @param seed Seed for the early-stopping split. Mirrors Python
 #'   `random_state`.
+#' @param sample_weight Optional nonnegative row weights.
+#' @param init_offset Optional per-row starting score.
+#' @param loss `"squared"` or `"logistic"`.
 #' @return Object of class `kogumo_hgb` with the fitted `state`
 #'   (plain lists, saveRDS-safe), `n_trees`, and `feature_names`.
 #' @export
@@ -81,7 +89,10 @@ kogumo_hgb <- function(x, y, max_iter = 200, learning_rate = 0.06,
                        l2_regularization = 0, max_bins = 255,
                        early_stopping = FALSE,
                        validation_fraction = 0.1,
-                       n_iter_no_change = 10, seed = 7) {
+                       n_iter_no_change = 10, seed = 7,
+                       sample_weight = NULL, init_offset = NULL,
+                       loss = c("squared", "logistic")) {
+  loss <- match.arg(loss)
   x <- .kogumo_hgb_matrix(x)
   y <- as.numeric(y)
   if (nrow(x) != length(y)) stop("x and y length mismatch")
@@ -91,13 +102,29 @@ kogumo_hgb <- function(x, y, max_iter = 200, learning_rate = 0.06,
   if (any(!is.finite(y))) {
     stop("y must be finite for hgb residual boosting")
   }
+  if (!is.null(sample_weight)) {
+    sample_weight <- as.numeric(sample_weight)
+    if (length(sample_weight) != nrow(x) ||
+        any(!is.finite(sample_weight)) || any(sample_weight < 0)) {
+      stop("sample_weight must be finite, nonnegative, length nrow(x)")
+    }
+  }
+  if (!is.null(init_offset)) {
+    init_offset <- as.numeric(init_offset)
+    if (length(init_offset) != nrow(x) ||
+        any(!is.finite(init_offset))) {
+      stop("init_offset must be finite, length nrow(x)")
+    }
+  }
   params <- .kogumo_hgb_params(
     max_iter, learning_rate, max_leaf_nodes, min_samples_leaf,
     l2_regularization, max_bins, early_stopping,
-    validation_fraction, n_iter_no_change, seed)
-  state <- .Call("kogumo_hgb_fit", x, y, params, PACKAGE = "kogumo")
+    validation_fraction, n_iter_no_change, seed,
+    loss = if (loss == "logistic") 1 else 0)
+  state <- .Call("kogumo_hgb_fit", x, y, params, sample_weight,
+                 init_offset, PACKAGE = "kogumo")
   structure(
-    list(state = state, params = params,
+    list(state = state, params = params, loss = loss,
          n_trees = length(state$trees),
          n_features = ncol(x), feature_names = colnames(x)),
     class = "kogumo_hgb"
@@ -127,4 +154,73 @@ print.kogumo_hgb <- function(x, ...) {
   cat(sprintf("kogumo hgb: %d trees, %d features\n",
               x$n_trees, x$n_features))
   invisible(x)
+}
+
+
+#' Binary logistic histogram gradient boosting (vendored hgb.cpp)
+#'
+#' Same core and defaults as `kogumo_hgb()`, logistic loss
+#' (gradient p - y, hessian p(1-p)), intercept at the smoothed
+#' weighted log-odds. `predict` returns log-odds scores, or the
+#' correction alone when fit with `init_offset` (base log-odds),
+#' which is how gated log-odds residual boosting uses it.
+#' Multiclass is one booster per class, one-vs-rest; see
+#' `kogumo_boost_classifier()`. Mirrors Python `HGBClassifier`.
+#'
+#' @inheritParams kogumo_hgb
+#' @param y Binary response, two distinct values.
+#' @return Object of class `kogumo_hgb_classifier` with `classes`.
+#' @export
+kogumo_hgb_classifier <- function(x, y, max_iter = 200,
+                                  learning_rate = 0.06,
+                                  max_leaf_nodes = 31,
+                                  min_samples_leaf = 20,
+                                  l2_regularization = 0,
+                                  max_bins = 255,
+                                  early_stopping = FALSE,
+                                  validation_fraction = 0.1,
+                                  n_iter_no_change = 10, seed = 7,
+                                  sample_weight = NULL,
+                                  init_offset = NULL) {
+  classes <- sort(unique(y))
+  if (length(classes) != 2L) {
+    stop("kogumo_hgb_classifier is binary; got ", length(classes),
+         " classes. Multiclass uses one booster per class ",
+         "(one-vs-rest).")
+  }
+  fit <- kogumo_hgb(
+    x, as.numeric(y == classes[2L]), max_iter = max_iter,
+    learning_rate = learning_rate, max_leaf_nodes = max_leaf_nodes,
+    min_samples_leaf = min_samples_leaf,
+    l2_regularization = l2_regularization, max_bins = max_bins,
+    early_stopping = early_stopping,
+    validation_fraction = validation_fraction,
+    n_iter_no_change = n_iter_no_change, seed = seed,
+    sample_weight = sample_weight, init_offset = init_offset,
+    loss = "logistic")
+  fit$classes <- classes
+  class(fit) <- c("kogumo_hgb_classifier", "kogumo_hgb")
+  fit
+}
+
+#' @rdname kogumo_hgb_classifier
+#' @param object A `kogumo_hgb_classifier` object.
+#' @param new_data Numeric matrix or data frame of query features.
+#' @param type `"score"` log-odds, `"prob"` probability matrix,
+#'   `"class"` predicted label.
+#' @param ... Unused.
+#' @export
+predict.kogumo_hgb_classifier <- function(
+    object, new_data, type = c("score", "prob", "class"), ...) {
+  type <- match.arg(type)
+  score <- predict.kogumo_hgb(object, new_data = new_data)
+  switch(type,
+         score = score,
+         prob = {
+           p1 <- stats::plogis(pmin(pmax(score, -35), 35))
+           out <- cbind(1 - p1, p1)
+           colnames(out) <- as.character(object$classes)
+           out
+         },
+         class = object$classes[as.integer(score > 0) + 1L])
 }

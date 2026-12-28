@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kogumo"
-version = "1.6.0"
-description = "Kogumo: nano-scale tabular foundation models for regression (micro 3.67M to zepto 0.18M params, 99-quantile in-context learning)"
+version = "1.7.0"
+description = "Kogumo: nano-scale tabular foundation models for regression and classification up to 10 labels (micro 3.67M to zepto 0.18M params, in-context learning)"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 authors = [
     {name = "Francis Thomas Hull", email = "frankiethull@proton.me"},
 ]
-keywords = ["tabular", "foundation-model", "regression", "quantiles", "in-context-learning"]
+keywords = ["tabular", "foundation-model", "regression", "classification", "quantiles", "in-context-learning"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
@@ -28,6 +28,7 @@ dependencies = [
     "scikit-learn",
     "torch>=2.9",
     "huggingface_hub",
+    "safetensors",
     "structured-data-models>=0.4,<0.5",
 ]
 

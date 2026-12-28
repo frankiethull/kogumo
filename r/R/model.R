@@ -2,7 +2,8 @@
 # Pure R torch translation of the sdm Kumo tabular backbone
 # (_KumoTabular) as configured by kogumo: grouped Fourier cell
 # embedding, interleaved induced column attention and row attention,
-# ICL transformer, 99-quantile head. Parameter names mirror the
+# ICL transformer, 99-quantile head (or 10-class head for the
+# classification variant). Parameter names mirror the
 # Python checkpoint state dict exactly so safetensors weights load by
 # name. Inference only; no Python at runtime.
 
@@ -318,7 +319,11 @@ kogumo_row_embedding <- torch::nn_module(
     channels <- cfg$cell_channels
     self$cell_embedding <- kogumo_cell_embedding(
       channels, cfg$group_size, cfg$num_frequencies)
-    self$y_lin <- torch::nn_linear(1L, channels, bias = FALSE)
+    if (!is.null(cfg$num_classes) && cfg$num_classes > 0L) {
+      self$y_emb <- torch::nn_embedding(cfg$num_classes, channels)
+    } else {
+      self$y_lin <- torch::nn_linear(1L, channels, bias = FALSE)
+    }
     self$readout_token <- torch::nn_parameter(
       torch::torch_randn(cfg$num_readout_tokens, channels) * 0.02)
     self$col_blocks <- torch::nn_module_list(lapply(
@@ -344,7 +349,11 @@ kogumo_row_embedding <- torch::nn_module(
     r_train <- y$size(2L)
     k <- cfg$num_readout_tokens
     cells <- self$cell_embedding(x, categorical_mask, r_train)
-    y_emb <- self$y_lin(y$unsqueeze(3L))  # [B, R_train, D]
+    y_emb <- if (!is.null(self$y_emb)) {
+      self$y_emb(y$to(dtype = torch::torch_long()))
+    } else {
+      self$y_lin(y$unsqueeze(3L))
+    }  # [B, R_train, D]
     cells_context <- cells[, 1:r_train, , ] +
       y_emb$unsqueeze(3L)$expand_as(cells[, 1:r_train, , ])
     if (r > r_train) {
@@ -390,7 +399,11 @@ kogumo_icl_block <- torch::nn_module(
   initialize = function(cfg) {
     self$cfg <- cfg
     channels <- cfg$icl_channels
-    self$y_lin <- torch::nn_linear(1L, channels, bias = FALSE)
+    if (!is.null(cfg$num_classes) && cfg$num_classes > 0L) {
+      self$y_emb <- torch::nn_embedding(cfg$num_classes, channels)
+    } else {
+      self$y_lin <- torch::nn_linear(1L, channels, bias = FALSE)
+    }
     self$layers <- torch::nn_module_list(lapply(
       seq_len(cfg$num_icl_layers),
       function(i) kogumo_block(
@@ -401,14 +414,25 @@ kogumo_icl_block <- torch::nn_module(
     self$head <- torch::nn_sequential(
       torch::nn_linear(channels, 2L * channels),
       torch::nn_gelu(),
-      torch::nn_linear(2L * channels, cfg$num_quantiles)
+      torch::nn_linear(2L * channels,
+                       if (!is.null(cfg$num_classes) &&
+                           cfg$num_classes > 0L) {
+                         cfg$num_classes
+                       } else {
+                         cfg$num_quantiles
+                       })
     )
   },
   forward = function(x, y) {
     r_train <- y$size(2L)
     r <- x$size(2L)
-    y_emb <- self$y_lin(y$unsqueeze(3L))
-    context <- x[, 1:r_train, ] + y_emb
+    context <- x[, 1:r_train, ]
+    if (!is.null(self$y_emb)) {
+      context <- context +
+        self$y_emb(y$to(dtype = torch::torch_long()))
+    } else if (!is.null(self$y_lin)) {
+      context <- context + self$y_lin(y$unsqueeze(3L))
+    }
     if (r > r_train) {
       x <- torch::torch_cat(list(context, x[, (r_train + 1L):r, ]),
                             dim = 2L)
@@ -437,12 +461,15 @@ kogumo_icl_block <- torch::nn_module(
 #' column. Returns `[batch, n_query, 99]` quantile predictions in
 #' standardized target space.
 #' @param tier One of `kogumo_tiers()`.
+#' @param num_classes 0 for the regression quantile head, 10 for
+#'   the classification head.
 #' @return An nn_module.
 #' @export
 kogumo_model <- torch::nn_module(
   "kogumo_model",
-  initialize = function(tier = "zepto") {
+  initialize = function(tier = "zepto", num_classes = 0L) {
     self$cfg <- kogumo_config(tier)
+    self$cfg$num_classes <- as.integer(num_classes)
     cfg <- self$cfg
     self$row_embedding <- kogumo_row_embedding(cfg)
     if (cfg$cell_channels * cfg$num_readout_tokens != cfg$icl_channels) {
@@ -462,6 +489,24 @@ kogumo_model <- torch::nn_module(
     self$icl_block(embedded, y)
   }
 )
+
+#' Kogumo classification backbone (10-class head) as an nn_module
+#'
+#' Same shrunk Kumo Tabular Small backbone as `kogumo_model()` with
+#' the upstream 10-class head and class embedding. Binary is the
+#' K = 2 special case; at most 10 labels. Nano classification
+#' weights are published and download by default in
+#' `kogumo_classifier_fit()`; atto weights come from a local
+#' safetensors file until they publish.
+#' @param tier `"nano"` or `"atto"`.
+#' @return An nn_module.
+#' @export
+kogumo_classifier_model <- function(tier = "nano") {
+  if (!tier %in% c("nano", "atto")) {
+    stop("classification tiers are nano/atto, got ", tier)
+  }
+  kogumo_model(tier, num_classes = 10L)
+}
 
 # Load a named list of tensors (from safetensors) into a module by
 # exact checkpoint name. Extra or missing names are an error.

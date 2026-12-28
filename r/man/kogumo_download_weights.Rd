@@ -4,16 +4,25 @@
 \alias{kogumo_download_weights}
 \title{Download kogumo weights as safetensors from Hugging Face}
 \usage{
-kogumo_download_weights(tier = "zepto", overwrite = FALSE)
+kogumo_download_weights(
+  tier = "zepto",
+  overwrite = FALSE,
+  task = c("regression", "classification")
+)
 }
 \arguments{
 \item{tier}{One of \code{kogumo_tiers()}.}
 
 \item{overwrite}{Re-download even if cached.}
+
+\item{task}{\code{"regression"} or \code{"classification"}.}
 }
 \value{
 Path to the cached safetensors file, invisibly.
 }
 \description{
-Download kogumo weights as safetensors from Hugging Face
+Classification downloads exist for nano only (pinned revision);
+atto classification weights are in training and stop with a
+plain message. Classification and regression weights cache in
+separate files.
 }

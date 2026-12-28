@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // hgb.hpp: clean-room histogram gradient boosting for squared-error
-// regression, written for kogumo residual correction.
+// regression and binary logistic loss, written for kogumo residual
+// correction. Multiclass classification uses one logistic booster per
+// class (one-vs-rest log-odds corrections), stated in the wrappers.
 //
 // Semantics follow the public behavior of histogram gradient boosting
 // (255 value bins, leaf-wise growth, L2 leaf regularization, shrinkage,
@@ -37,7 +39,10 @@
 
 namespace kogumo_hgb {
 
+enum class Loss { kSquared = 0, kLogistic = 1 };
+
 struct Params {
+  Loss loss = Loss::kSquared;
   int max_iter = 200;
   double learning_rate = 0.06;
   int max_leaf_nodes = 31;
@@ -106,11 +111,12 @@ struct LeafWork {
   std::vector<int> rows;
   // Histogram per feature: [feature][bin] gradient/hessian/count sums.
   // Bin index max_bins is the missing bin.
-  // Hessian is 1 per row for squared loss, so counts are the hessian
-  // sums and no separate hessian histogram is stored. Gradient sums
-  // are float, matching common HGB implementations; accumulation
-  // order is fixed, so results stay deterministic.
+  // Gradient and hessian sums are float, matching common HGB
+  // implementations; accumulation order is fixed, so results stay
+  // deterministic. Counts are kept separately because min_samples_leaf
+  // is a row count, not a hessian sum (logistic hessians are < 1).
   std::vector<float> hist_g;
+  std::vector<float> hist_h;
   std::vector<int> hist_n;
   double sum_g = 0.0;
   double sum_h = 0.0;
@@ -171,7 +177,16 @@ class HistGradientBoosting {
   }
 
   // X is row-major n x p. Returns false on invalid input.
-  bool fit(const double* X, const double* y, int n, int p) {
+  // sample_weight (optional) multiplies gradient and hessian.
+  // init_offset (optional) is a per-row starting score: for logistic
+  // residual boosting it carries the base model log-odds, and the
+  // fitted trees are the correction (init_value() is then 0, so
+  // predict() returns the correction alone). Without an offset,
+  // squared loss starts at the weighted mean and logistic loss at
+  // the weighted log-odds of y (y must be 0/1).
+  bool fit(const double* X, const double* y, int n, int p,
+           const double* sample_weight = nullptr,
+           const double* init_offset = nullptr) {
     if (X == nullptr || y == nullptr || n <= 0 || p <= 0) return false;
     if (params_.max_iter < 0 || params_.max_leaf_nodes < 1 ||
         params_.min_samples_leaf < 1 || params_.max_bins < 2 ||
@@ -181,6 +196,17 @@ class HistGradientBoosting {
     }
     for (int i = 0; i < n; ++i) {
       if (!std::isfinite(y[i])) return false;
+      if (params_.loss == Loss::kLogistic &&
+          y[i] != 0.0 && y[i] != 1.0) {
+        return false;
+      }
+      if (sample_weight != nullptr &&
+          !(sample_weight[i] >= 0.0 && std::isfinite(sample_weight[i]))) {
+        return false;
+      }
+      if (init_offset != nullptr && !std::isfinite(init_offset[i])) {
+        return false;
+      }
     }
     trees_.clear();
     n_features_ = p;
@@ -205,16 +231,28 @@ class HistGradientBoosting {
     }
     const int n_train = static_cast<int>(train_rows.size());
 
-    double mean = 0.0;
-    for (int r : train_rows) mean += y[r];
-    mean /= n_train;
-    init_ = mean;
+    auto weight_of = [&](int r) {
+      return sample_weight != nullptr ? sample_weight[r] : 1.0;
+    };
+    if (init_offset != nullptr) {
+      init_ = 0.0;
+    } else if (params_.loss == Loss::kLogistic) {
+      double pos = 0.0, neg = 0.0;
+      for (int r : train_rows) {
+        if (y[r] == 1.0) pos += weight_of(r); else neg += weight_of(r);
+      }
+      // Smoothed log-odds so a single-class context stays finite.
+      init_ = std::log((pos + 0.5) / (neg + 0.5));
+    } else {
+      double sw = 0.0, mean = 0.0;
+      for (int r : train_rows) {
+        mean += weight_of(r) * y[r];
+        sw += weight_of(r);
+      }
+      init_ = sw > 0.0 ? mean / sw : 0.0;
+    }
 
     build_bins(X, train_rows, p);
-    inv_h_.assign(n_train + 1, 0.0);
-    for (int k = 1; k <= n_train; ++k) {
-      inv_h_[k] = 1.0 / (k + params_.l2_regularization);
-    }
 
     // Row-major binned training matrix: histogram building walks rows
     // outer, features inner, so each gradient is loaded once and all
@@ -228,8 +266,15 @@ class HistGradientBoosting {
       for (int f = 0; f < p; ++f) row[f] = bin_of(f, xrow[f]);
     }
 
-    std::vector<double> pred(n_train, init_);
-    std::vector<double> val_pred(val_rows.size(), init_);
+    std::vector<double> pred(n_train), val_pred(val_rows.size());
+    for (int i = 0; i < n_train; ++i) {
+      pred[i] = init_ + (init_offset != nullptr
+                             ? init_offset[train_rows[i]] : 0.0);
+    }
+    for (std::size_t i = 0; i < val_rows.size(); ++i) {
+      val_pred[i] = init_ + (init_offset != nullptr
+                                 ? init_offset[val_rows[i]] : 0.0);
+    }
     double best_val = std::numeric_limits<double>::infinity();
     int best_iter = -1;
     int since_best = 0;
@@ -238,10 +283,20 @@ class HistGradientBoosting {
     for (int i = 0; i < n_train; ++i) all_rows[i] = i;
 
     for (int iter = 0; iter < params_.max_iter; ++iter) {
-      std::vector<double> grad(n_train);
-      for (int i = 0; i < n_train; ++i) grad[i] = pred[i] - y[train_rows[i]];
+      std::vector<double> grad(n_train), hess(n_train);
+      for (int i = 0; i < n_train; ++i) {
+        const double w = weight_of(train_rows[i]);
+        if (params_.loss == Loss::kLogistic) {
+          const double prob = 1.0 / (1.0 + std::exp(-pred[i]));
+          grad[i] = w * (prob - y[train_rows[i]]);
+          hess[i] = w * std::max(prob * (1.0 - prob), 1e-6);
+        } else {
+          grad[i] = w * (pred[i] - y[train_rows[i]]);
+          hess[i] = w;
+        }
+      }
 
-      Tree tree = grow_tree(binned, grad, all_rows, p, nb, &pred);
+      Tree tree = grow_tree(binned, grad, hess, all_rows, p, nb, &pred);
       if (tree.nodes.size() == 1 && tree.nodes[0].value == 0.0) {
         break;  // nothing learnable; further trees would repeat this
       }
@@ -250,14 +305,25 @@ class HistGradientBoosting {
 
       if (use_es) {
         const Tree& t = trees_.back();
-        double sse = 0.0;
+        double sse = 0.0, sw = 0.0;
         for (std::size_t i = 0; i < val_rows.size(); ++i) {
           val_pred[i] += params_.learning_rate *
                          tree_predict_raw(t, X + static_cast<std::size_t>(val_rows[i]) * p);
-          double d = val_pred[i] - y[val_rows[i]];
-          sse += d * d;
+          const double w = weight_of(val_rows[i]);
+          sw += w;
+          if (params_.loss == Loss::kLogistic) {
+            const double z = val_pred[i];
+            // log(1 + exp(z)) - y*z, stably.
+            const double softplus =
+                z > 0.0 ? z + std::log1p(std::exp(-z))
+                        : std::log1p(std::exp(z));
+            sse += w * (softplus - y[val_rows[i]] * z);
+          } else {
+            double d = val_pred[i] - y[val_rows[i]];
+            sse += w * d * d;
+          }
         }
-        double val_loss = sse / static_cast<double>(val_rows.size());
+        double val_loss = sw > 0.0 ? sse / sw : sse;
         if (val_loss < best_val - params_.tol) {
           best_val = val_loss;
           best_iter = iter;
@@ -318,10 +384,6 @@ class HistGradientBoosting {
   std::vector<int> tree_offsets_;
   // Per-feature sorted bin thresholds; value bins are 0..thresholds.size().
   std::vector<std::vector<double>> thresholds_;
-  // Reciprocals 1/(k + l2) for integer hessian sums k (squared loss
-  // hessian is 1 per row), so split-gain search multiplies instead of
-  // dividing per bin.
-  std::vector<double> inv_h_;
 
   // Fold shrinkage into leaf values and flatten trees into one array
   // for fast prediction traversal.
@@ -407,32 +469,39 @@ class HistGradientBoosting {
     return -sum_g / (sum_h + params_.l2_regularization);
   }
 
-  double split_gain(double gl, int nl, double gr, int nr,
-                    double g, int n) const {
-    return 0.5 * (gl * gl * inv_h_[nl] + gr * gr * inv_h_[nr] -
-                  g * g * inv_h_[n]);
+  double split_gain(double gl, double hl, double gr, double hr,
+                    double g, double h) const {
+    const double l2 = params_.l2_regularization;
+    return 0.5 * (gl * gl / (hl + l2) + gr * gr / (hr + l2) -
+                  g * g / (h + l2));
   }
 
   void build_histogram(const std::vector<std::uint8_t>& binned,
                        const std::vector<double>& grad,
+                       const std::vector<double>& hess,
                        const std::vector<int>& rows, int p, int nb,
                        int /*n_train*/, detail::LeafWork& leaf) const {
     leaf.hist_g.assign(static_cast<std::size_t>(p) * nb, 0.0f);
+    leaf.hist_h.assign(static_cast<std::size_t>(p) * nb, 0.0f);
     leaf.hist_n.assign(static_cast<std::size_t>(p) * nb, 0);
     float* hg = leaf.hist_g.data();
+    float* hh = leaf.hist_h.data();
     int* hn = leaf.hist_n.data();
     leaf.sum_g = 0.0;
+    leaf.sum_h = 0.0;
     for (int r : rows) {
       const std::uint8_t* brow = &binned[static_cast<std::size_t>(r) * p];
       const float g = static_cast<float>(grad[r]);
+      const float h = static_cast<float>(hess[r]);
       leaf.sum_g += grad[r];
+      leaf.sum_h += hess[r];
       for (int f = 0; f < p; ++f) {
         std::size_t idx = static_cast<std::size_t>(f) * nb + brow[f];
         hg[idx] += g;
+        hh[idx] += h;
         hn[idx] += 1;
       }
     }
-    leaf.sum_h = static_cast<double>(rows.size());
   }
 
   // Histogram subtraction: sibling = parent - child. Counts stay exact;
@@ -442,9 +511,11 @@ class HistGradientBoosting {
                           detail::LeafWork& sibling) const {
     const std::size_t m = parent.hist_g.size();
     sibling.hist_g.resize(m);
+    sibling.hist_h.resize(m);
     sibling.hist_n.resize(m);
     for (std::size_t i = 0; i < m; ++i) {
       sibling.hist_g[i] = parent.hist_g[i] - child.hist_g[i];
+      sibling.hist_h[i] = parent.hist_h[i] - child.hist_h[i];
       sibling.hist_n[i] = parent.hist_n[i] - child.hist_n[i];
     }
     sibling.sum_g = parent.sum_g - child.sum_g;
@@ -460,15 +531,19 @@ class HistGradientBoosting {
     for (int f = 0; f < p; ++f) {
       detail::SplitCandidate best;
       const float* hg = &leaf.hist_g[static_cast<std::size_t>(f) * nb];
+      const float* hh = &leaf.hist_h[static_cast<std::size_t>(f) * nb];
       const int* hn = &leaf.hist_n[static_cast<std::size_t>(f) * nb];
       const double gm = hg[missing_bin];
+      const double hm = hh[missing_bin];
       const int nm = hn[missing_bin];
       double gl = 0.0;
+      double hl = 0.0;
       int nl = 0;
       // Last value bin cannot be a split point (right side would hold
       // only missing rows, covered by missing_go_left at earlier bins).
       for (int b = 0; b < missing_bin - 1; ++b) {
         gl += hg[b];
+        hl += hh[b];
         nl += hn[b];
         const int nr_base = static_cast<int>(leaf.rows.size()) - nl - nm;
         if (nr_base < 0) break;
@@ -477,10 +552,10 @@ class HistGradientBoosting {
           int n_left = nl + nm;
           int n_right = nr_base;
           if (n_left >= min_leaf && n_right >= min_leaf) {
-            double gain = split_gain(gl + gm, n_left,
-                                     leaf.sum_g - gl - gm, n_right,
-                                     leaf.sum_g,
-                                     static_cast<int>(leaf.rows.size()));
+            double gain = split_gain(gl + gm, hl + hm,
+                                     leaf.sum_g - gl - gm,
+                                     leaf.sum_h - hl - hm,
+                                     leaf.sum_g, leaf.sum_h);
             if (gain > best.gain) {
               best = {gain, f, b, true};
             }
@@ -492,10 +567,9 @@ class HistGradientBoosting {
           int n_left = nl;
           int n_right = nr_base + nm;
           if (n_left >= min_leaf && n_right >= min_leaf) {
-            double gain = split_gain(gl, n_left,
-                                     leaf.sum_g - gl, n_right,
-                                     leaf.sum_g,
-                                     static_cast<int>(leaf.rows.size()));
+            double gain = split_gain(gl, hl,
+                                     leaf.sum_g - gl, leaf.sum_h - hl,
+                                     leaf.sum_g, leaf.sum_h);
             if (gain > best.gain) {
               best = {gain, f, b, false};
             }
@@ -513,6 +587,7 @@ class HistGradientBoosting {
 
   Tree grow_tree(const std::vector<std::uint8_t>& binned,
                  const std::vector<double>& grad,
+                 const std::vector<double>& hess,
                  const std::vector<int>& all_rows, int p, int nb,
                  std::vector<double>* pred_to_update = nullptr) const {
     const int n_train = static_cast<int>(grad.size());
@@ -526,7 +601,7 @@ class HistGradientBoosting {
     detail::LeafWork root;
     root.node_index = 0;
     root.rows = all_rows;
-    build_histogram(binned, grad, root.rows, p, nb, n_train, root);
+    build_histogram(binned, grad, hess, root.rows, p, nb, n_train, root);
     root.best = find_best_split(root, p, nb);
     leaves.push_back(std::move(root));
 
@@ -587,10 +662,10 @@ class HistGradientBoosting {
       // Build the smaller child's histogram directly, subtract for the
       // larger sibling.
       if (left.rows.size() <= right.rows.size()) {
-        build_histogram(binned, grad, left.rows, p, nb, n_train, left);
+        build_histogram(binned, grad, hess, left.rows, p, nb, n_train, left);
         subtract_histogram(parent, left, right);
       } else {
-        build_histogram(binned, grad, right.rows, p, nb, n_train, right);
+        build_histogram(binned, grad, hess, right.rows, p, nb, n_train, right);
         subtract_histogram(parent, right, left);
       }
       left.best = find_best_split(left, p, nb);
@@ -649,12 +724,14 @@ class HistGradientBoosting {
 // opaque pointer to a HistGradientBoosting instance.
 extern "C" {
 
-inline void* hgb_create(int max_iter, double learning_rate,
+inline void* hgb_create(int loss, int max_iter, double learning_rate,
                         int max_leaf_nodes, int min_samples_leaf,
                         double l2_regularization, int max_bins,
                         int early_stopping, double validation_fraction,
                         int n_iter_no_change, unsigned long long seed) {
   kogumo_hgb::Params p;
+  p.loss = loss == 1 ? kogumo_hgb::Loss::kLogistic
+                     : kogumo_hgb::Loss::kSquared;
   p.max_iter = max_iter;
   p.learning_rate = learning_rate;
   p.max_leaf_nodes = max_leaf_nodes;
@@ -669,10 +746,11 @@ inline void* hgb_create(int max_iter, double learning_rate,
 }
 
 inline int hgb_fit(void* handle, const double* X, const double* y,
-                   int n, int p) {
+                   int n, int p, const double* sample_weight,
+                   const double* init_offset) {
   if (handle == nullptr) return 0;
   auto* model = static_cast<kogumo_hgb::HistGradientBoosting*>(handle);
-  return model->fit(X, y, n, p) ? 1 : 0;
+  return model->fit(X, y, n, p, sample_weight, init_offset) ? 1 : 0;
 }
 
 inline int hgb_predict(void* handle, const double* X, int n, int p,

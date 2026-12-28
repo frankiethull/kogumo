@@ -19,13 +19,14 @@ using kogumo_hgb::Tree;
 
 bool parse_params(PyObject* obj, Params* params) {
   int max_iter, max_leaf_nodes, min_samples_leaf, max_bins;
-  int early_stopping, n_iter_no_change;
+  int early_stopping, n_iter_no_change, loss;
   double learning_rate, l2_regularization, validation_fraction;
   unsigned long long seed;
-  if (!PyArg_ParseTuple(obj, "idiidiidiK", &max_iter, &learning_rate,
+  if (!PyArg_ParseTuple(obj, "idiidiidiKi", &max_iter, &learning_rate,
                         &max_leaf_nodes, &min_samples_leaf,
                         &l2_regularization, &max_bins, &early_stopping,
-                        &validation_fraction, &n_iter_no_change, &seed)) {
+                        &validation_fraction, &n_iter_no_change, &seed,
+                        &loss)) {
     return false;
   }
   params->max_iter = max_iter;
@@ -38,6 +39,8 @@ bool parse_params(PyObject* obj, Params* params) {
   params->validation_fraction = validation_fraction;
   params->n_iter_no_change = n_iter_no_change;
   params->seed = seed;
+  params->loss = loss == 1 ? kogumo_hgb::Loss::kLogistic
+                           : kogumo_hgb::Loss::kSquared;
   return true;
 }
 
@@ -278,29 +281,58 @@ bool model_from_state(PyObject* state, const Params& params,
 
 PyObject* hgb_fit(PyObject*, PyObject* args) {
   PyObject *x_obj, *y_obj, *params_obj;
-  if (!PyArg_ParseTuple(args, "OOO", &x_obj, &y_obj, &params_obj)) {
+  PyObject* weight_obj = Py_None;
+  PyObject* offset_obj = Py_None;
+  if (!PyArg_ParseTuple(args, "OOO|OO", &x_obj, &y_obj, &params_obj,
+                        &weight_obj, &offset_obj)) {
     return nullptr;
   }
   Params params;
   if (!parse_params(params_obj, &params)) return nullptr;
-  Py_buffer x_view, y_view;
+  Py_buffer x_view, y_view, weight_view, offset_view;
+  bool have_weight = weight_obj != Py_None;
+  bool have_offset = offset_obj != Py_None;
   if (!get_f64_buffer(x_obj, &x_view, 2, "X")) return nullptr;
   if (!get_f64_buffer(y_obj, &y_view, 1, "y")) {
     PyBuffer_Release(&x_view);
+    return nullptr;
+  }
+  if (have_weight && !get_f64_buffer(weight_obj, &weight_view, 1,
+                                     "sample_weight")) {
+    PyBuffer_Release(&x_view);
+    PyBuffer_Release(&y_view);
+    return nullptr;
+  }
+  if (have_offset && !get_f64_buffer(offset_obj, &offset_view, 1,
+                                     "init_offset")) {
+    PyBuffer_Release(&x_view);
+    PyBuffer_Release(&y_view);
+    if (have_weight) PyBuffer_Release(&weight_view);
     return nullptr;
   }
   const int n = static_cast<int>(x_view.shape[0]);
   const int p = static_cast<int>(x_view.shape[1]);
   HistGradientBoosting model(params);
   bool ok = false;
-  if (static_cast<int>(y_view.shape[0]) == n) {
+  if (static_cast<int>(y_view.shape[0]) == n &&
+      (!have_weight || static_cast<int>(weight_view.shape[0]) == n) &&
+      (!have_offset || static_cast<int>(offset_view.shape[0]) == n)) {
+    const double* weight_ptr =
+        have_weight ? static_cast<const double*>(weight_view.buf)
+                    : nullptr;
+    const double* offset_ptr =
+        have_offset ? static_cast<const double*>(offset_view.buf)
+                    : nullptr;
     Py_BEGIN_ALLOW_THREADS
     ok = model.fit(static_cast<const double*>(x_view.buf),
-                   static_cast<const double*>(y_view.buf), n, p);
+                   static_cast<const double*>(y_view.buf), n, p,
+                   weight_ptr, offset_ptr);
     Py_END_ALLOW_THREADS
   }
   PyBuffer_Release(&x_view);
   PyBuffer_Release(&y_view);
+  if (have_weight) PyBuffer_Release(&weight_view);
+  if (have_offset) PyBuffer_Release(&offset_view);
   if (!ok) {
     PyErr_SetString(PyExc_ValueError,
                     "hgb fit failed: check inputs and params "
@@ -340,7 +372,7 @@ PyObject* hgb_predict(PyObject*, PyObject* args) {
 
 PyMethodDef kMethods[] = {
     {"fit", hgb_fit, METH_VARARGS,
-     "fit(X, y, params) -> fitted model state dict"},
+     "fit(X, y, params[, sample_weight, init_offset]) -> state dict"},
     {"predict", hgb_predict, METH_VARARGS,
      "predict(state, X, params) -> list of predictions"},
     {nullptr, nullptr, 0, nullptr},

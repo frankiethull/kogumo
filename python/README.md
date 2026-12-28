@@ -1,9 +1,11 @@
 # Kogumo: a suite of little Kumo tabular foundation models
 
-Nano-scale tabular foundation models for **regression**, shrunk from NVIDIA's
-KumoTabular (arXiv:2611.23001) down to **0.18M to 3.67M parameters**. Each tier
-predicts 99 quantiles of the target in a single in-context forward pass,
-no per-dataset training. Tiers: **micro** (3.67M) · **nano** (2.22M) ·
+Nano-scale tabular foundation models for **regression** and
+**classification up to 10 labels**, shrunk from NVIDIA's KumoTabular
+(arXiv:2611.23001) down to **0.18M to 3.67M parameters**. Regression
+tiers predict 99 quantiles in a single in-context forward pass, no
+per-dataset training. Nano classification weights are published and
+download by default; atto classification is in training. Tiers: **micro** (3.67M) · **nano** (2.22M) ·
 **pico** (0.72M) · **femto** (0.40M) · **atto** (0.35M, distilled) ·
 **zepto** (0.18M, distilled).
 
@@ -18,7 +20,7 @@ Full experiments/tradeoffs: whitepaper in the development repo.
 
 Kogumo is a **little sibling of NVIDIA's KumoTabular**, the same two-stage
 design (interleaved column/row table encoder, in-context transformer,
-quantile head), shrunk to nano scale. Architecture and adapted code come from
+quantile or 10-class classification head), shrunk to nano scale. Architecture and adapted code come from
 [`NVIDIA/structured-data-models`](https://github.com/NVIDIA/structured-data-models)
 (paper: [arXiv:2611.23001](https://arxiv.org/abs/2611.23001)), Apache-2.0;
 see `NOTICE` for the full attribution and change list. Headline changes:
@@ -58,9 +60,10 @@ then run the install command above.
 Building from source needs setuptools>=77. The structured-data-models
 dependency comes from PyPI (`>=0.4,<0.5`).
 
-For agents: this package bundles a usage skill for agent harnesses.
-Run `kogumo.install_skills()` once in your project to copy it into
-`./.agents/skills/`; `kogumo.skills_path()` locates the bundled copy.
+For agents: this package bundles regression and classification usage
+skills for agent harnesses. Run `kogumo.install_skills()` once in your
+project to copy them into `./.agents/skills/`; `kogumo.skills_path()`
+locates the bundled copies.
 
 ## Quickstart
 
@@ -388,6 +391,70 @@ cal_g = conformal_mondrian(q_cal, y_cal, q_test,
 lo, hi = cal_g.lower, cal_g.upper          # also .corrections, .edges
 ```
 
+## Classification: 2 to 10 labels, nano published
+
+`KogumoClassifier` is the classification counterpart of
+`KogumoRegressor`: same in-context contract, 10-class head, binary as
+K = 2. Nano classification weights are published and download by
+default; atto is still in training and needs `checkpoint=` or
+`backend=`. `StubClassifierBackend()` is
+a deterministic centroid stand-in for wiring, examples, and tests; its
+numbers are not kogumo performance.
+
+Classification checkpoint repos are separate from regression. Nano
+is live at `Nanite-Labs/nanites-kogumo-nano-tabular-classification`
+(pinned revision, `model.safetensors`, 10-class head). Atto,
+`Nanite-Labs/nanites-kogumo-atto-tabular-classification`, is a
+placeholder name while training finishes.
+
+Nano benchmark evidence is pilot only: 3 TabArena classification
+datasets, 30 splits each, on the model card. The full TabArena
+classification run is pending; do not present the pilot as a full
+benchmark result.
+
+```python
+from kogumo import (CalibratedClassifier, CaruanaClassifier,
+                    ConformalClassifier, KogumoClassifier,
+                    LogOddsBoostingClassifier, StubClassifierBackend,
+                    classification_metrics)
+
+base = KogumoClassifier()  # nano download on first use
+calibrated = CalibratedClassifier(base).fit(X_train, y_train)
+proba = calibrated.predict_proba(X_test)      # [n, K], K <= 10
+labels = calibrated.predict(X_test)
+top_labels, top_proba = calibrated.predict_topk(X_test, k=3)
+metrics = classification_metrics(y_test, proba)
+print(calibrated.oof_metrics_)                # raw vs calibrated OOF
+```
+
+Calibration methods are temperature, vector, and Dirichlet scaling for
+multiclass, Platt and isotonic one-vs-rest for binary, with
+`method="auto"` selected by cross-fitted log loss. Report log loss,
+Brier, ECE/reliability, and per-class results; OvR AUC is ranking only.
+Calibrate before threshold tuning, decision curves, or expected-cost
+decisions. Binary decisions use `threshold=`; multiclass decisions use
+argmax or a K x K `cost_matrix` with argmin expected cost. Imbalance
+tools are `class_weight=`, `balanced_context=`, `class_weights()`,
+`prior_correction()`, and `balanced_context_indices()`.
+
+`LogOddsBoostingClassifier` is gated by cross-fitted OOF log loss.
+Binary uses one logistic hgb.cpp booster with base log-odds as offset;
+multiclass uses one logistic booster per class, one-vs-rest,
+renormalized by softmax, not a joint softmax booster.
+`residual_estimator="self"` swaps trees for kogumo context refits.
+`CaruanaClassifier` selects ensemble weights by OOF log loss or OvR
+AUC. `ConformalClassifier` returns APS/RAPS prediction sets with
+marginal coverage and mean set size reported together.
+
+Training adapters are `finetune_classifier()` (cross-entropy, optional
+teacher-probability distillation with temperature, held-out log-loss
+selection) and `diet_classifier()` (many related tables, mixed donor
+context, held-table log-loss selection, optional soup).
+Explainability is `permutation_importance_classifier()`,
+`partial_dependence_classifier()`, and
+`plot_classification_calibration()` with the viz extra. Runnable
+wiring example: `examples/classification.py`.
+
 ## Explainability
 
 Context models need their own interpretability: generic SHAP answers
@@ -457,10 +524,15 @@ Worked example: `examples/explainability.py`.
 | calibration report | `calibration_report()` | `kogumo_calibration()` |
 | explainability adapters | `shap_predict_fn()`, sklearn inspection | `kogumo_dalex()`, `kogumo_iml()` (Suggests) |
 | explainability plots | `plot_importance()`, `plot_pdp()`, `plot_ale()`, `plot_calibration()`, `plot_explanation()`, `plot_context_influence()` (plotnine, viz extra) | `plot()` methods on result classes (ggplot2, Suggests) |
-| bundled agent skill | `install_skills()`, `skills_path()` | `kogumo_install_skills()`, `kogumo_skills_path()` |
+| classification use / fit, probabilities, top-k | `KogumoClassifier.use()` / `.fit()`, `.predict_proba()`, `.predict_topk()` | `kogumo_classifier_use()` / `kogumo_classifier_fit()`, `predict(..., type = "prob")`, `kogumo_predict_topk()` |
+| classification calibration and metrics | `CalibratedClassifier`, `classification_metrics()` | `kogumo_calibrate_classifier()`, `kogumo_classification_metrics()` |
+| classification boosting, ensemble, sets | `LogOddsBoostingClassifier`, `CaruanaClassifier`, `ConformalClassifier` | `kogumo_boost_classifier()`, `kogumo_ensemble_classifier()`, `kogumo_conformal_classifier()` |
+| classification training | `finetune_classifier()`, `diet_classifier()` | `kogumo_finetune_classifier()`, `kogumo_diet_classifier()` |
+| bundled agent skills | `install_skills()`, `skills_path()` | `kogumo_install_skills()`, `kogumo_skills_path()` |
 
 Quantile column arguments are 0-based here (`lower=9, upper=89` for
-p10/p90) and 1-based in R (`lower = 10, upper = 90`); defaults
+p10/p90) and 1-based in R (`lower = 10, upper = 90`); classification
+class codes are likewise 0-based here and 1-based in R. Defaults
 already encode this in both packages.
 
 ## KV-cached prediction (repeated queries)
@@ -505,7 +577,12 @@ Reference: upstream Kumo-Small (28.5M) scores 0.859 geo / 12 wins at about 6x mi
 
 ## Notes / caveats
 
-- Regression only (99 quantiles, original target units). Point prediction = mean/median over quantiles.
+- Regression tiers predict 99 quantiles in original target units; point
+  prediction = mean/median over quantiles. Classification supports 2 to
+  10 labels; nano classification weights download by default, atto
+  is in training (local checkpoint or backend inputs). Nano
+  classification benchmark evidence is pilot only, full TabArena
+  classification pending.
 - Pretrained on synthetic SCM-prior tables (at most 4096 rows, at most 32 cols at train time);
   inference recipe caps 100 cols/estimator; raise context to 8192 rows for
   zepto, and to 16384 rows with 250 cols/estimator for atto.
