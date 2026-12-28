@@ -81,11 +81,15 @@ for label, residual in (("self", None), ("hgb", "hgb")):
         estimator=KogumoRegressor(tier="atto", num_estimators=8,
                                   random_state=0),
         residual_estimator=residual, cv=5)
-    timed(f"atto-boost-{label}", "boost",
-          lambda b=boosted: b.use(X_train, y_train).predict(X_val),
-          {"tier": "atto", "residual": label,
-           "gate": bool(boosted.gate_.boost),
-           "shrinkage": float(boosted.shrinkage_)})
+    start = time.time()
+    boosted.use(X_train, y_train)
+    session.record(
+        f"atto-boost-{label}", kind="boost",
+        score=rmse(boosted.predict(X_val)),
+        seconds=time.time() - start,
+        config={"tier": "atto", "residual": label,
+                "gate": bool(boosted.gate_.boost),
+                "shrinkage": float(boosted.shrinkage_)})
 
 # Ensemble: tiers plus boosted member plus ridge, Caruana on OOF.
 ensemble = CaruanaEnsemble(
@@ -99,10 +103,14 @@ ensemble = CaruanaEnsemble(
          residual_estimator="hgb", cv=5)),
      ("ridge", make_pipeline(StandardScaler(), Ridge()))],
     cv=5)  # blocked splitter for temporal data
-timed("ensemble", "ensemble",
-      lambda: ensemble.use(X_train, y_train).predict(X_val),
-      {"weights": {k: float(v)
-                   for k, v in ensemble.weights_.items()}})
+start = time.time()
+ensemble.use(X_train, y_train)
+session.record(
+    "ensemble", kind="ensemble",
+    score=rmse(ensemble.predict(X_val)),
+    seconds=time.time() - start,
+    config={"weights": {k: float(v)
+                        for k, v in ensemble.weights_.items()}})
 
 # Conformal intervals on the winning setup, calibration held out
 # inside the wrapper, coverage and width on validation.
