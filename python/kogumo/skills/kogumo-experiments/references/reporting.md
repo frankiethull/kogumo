@@ -15,9 +15,10 @@ the facts, compute it and record it, do not type it from memory.
    the best single tier, and whether the winner is worth its
    cost in seconds and complexity. If the baseline or an
    external challenger won beyond noise, the verdict is that
-   winner and kogumo is not shipped. State whether the loop ran
-   the full external lane or was internal-only; an internal-only
-   loop does not claim a fair comparison.
+   winner and kogumo is not shipped. State the external-lane
+   decision from steering (internal-only, core, or full); an
+   internal-only ship call is labeled internal-only, never
+   overall best, and does not claim a fair comparison.
 2. **Setup.** Task, metric and direction, split design and sizes,
    split fingerprint, context rows and truncation, seed.
 3. **Leaderboard.** The generated table, failures included.

@@ -108,6 +108,9 @@ def test_python_api_names_in_skills_exist():
         "ExplainableBoostingClassifier",
         "TabPFNRegressor", "TabPFNClassifier",
         "TabICLRegressor", "TabICLClassifier",
+        "TabM_D_Regressor", "TabM_D_Classifier",
+        "KNeighborsRegressor", "KNeighborsClassifier",
+        "GaussianProcessRegressor",
     }
     named = set(re.findall(r"`([A-Z][A-Za-z]+(?:Regressor|Classifier|"
                            r"Ensemble|Session|Backend))`", text))
@@ -188,6 +191,7 @@ def test_external_lane_structure():
     for name in ("ridge", "HistGradientBoosting", "RandomForest",
                  "ExtraTrees", "ranger", "XGBoost", "LightGBM",
                  "CatBoost", "Cubist", "RealMLP", "EBM",
+                 "ElasticNet", "SVM", "KNN", "TabM", "ModernNCA",
                  "AutoGluon", "TabPFN", "TabICLv2",
                  "Kumo Tabular Small"):
         assert name in external, name

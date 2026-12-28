@@ -88,8 +88,13 @@ Agree with the user, or state your defaults plainly: task
 metric and direction (RMSE or pinball for regression, log loss
 for classification unless costs say otherwise), deployment split
 shape (iid, temporal, grouped), budget (max experiments, wall
-clock), and what a win is worth (accuracy first, or smallest tier
-within noise of best). Record user facts and directions as
+clock), what a win is worth (accuracy first, or smallest tier
+within noise of best), and the external-lane decision:
+internal-only, core externals, or full externals (strong plus
+TFM). Default proposal: core on, strong/TFM only when already
+installed or the user approves install and weight download.
+Record the decision as a steering note (`external lane: core`
+and so on). Record user facts and directions as
 steering notes on the session; they are part of the experiment
 record, and later steering mid-loop is appended, never edited in.
 
@@ -173,16 +178,21 @@ the measured testbeds.
 ### 6. External lane: named challengers, fair or labeled
 
 Everything that is not kogumo records as kind `external`:
-ridge/logistic, HistGradientBoosting, RandomForest/ExtraTrees
-(ranger in R), XGBoost, LightGBM, CatBoost, Cubist (regression,
-R), RealMLP, EBM, AutoGluon, and the tabular foundation models
-TabPFN, TabICLv2, and Kumo Tabular Small. The menu, routes, and
+in tiers: core (ridge/logistic, ElasticNet,
+HistGradientBoosting, RandomForest/ExtraTrees or ranger, SVM,
+KNN, kernel ridge/GP for small n), strong tabular (XGBoost,
+LightGBM, CatBoost, Cubist, RealMLP, TabM, ModernNCA, EBM,
+AutoGluon), and TFM externals (TabPFN, TabICLv2, Kumo Tabular
+Small), chosen along the TabArena accuracy-vs-time Pareto
+front. The menu, routes, and
 licenses are in `references/external.md`; read it before running
 this node, especially the weight licenses (TabPFN-2.5+ weights
 are non-commercial, Kumo weights are OpenMDW-1.1, TabICLv2 is
-BSD-3-Clause). Run at minimum one linear and one tree challenger
-when budget allows, plus one foundation model when the user
-approves the install and weight download. Never install a heavy
+BSD-3-Clause). Honor the framing decision: internal-only means no external
+records except the recorded opt-out, and the ship call is
+labeled internal-only; core means at minimum one linear and one
+tree challenger when budget allows; full adds strong and
+foundation-model challengers the user approved. Never install a heavy
 external package or download external weights without user
 approval; ask once for the whole lane. Skips and failures record
 as failed experiments with the reason. Fairness: same locked

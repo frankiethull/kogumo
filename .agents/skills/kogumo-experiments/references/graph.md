@@ -30,7 +30,9 @@ reference row, not a lane and not a competitor.
 ## Nodes
 
 1. **Frame.** Task, target, metric, direction, split shape,
-   budget, win definition. Output: steering notes. No score.
+   budget, win definition, external-lane decision (internal-only,
+   core, or full; default core on, strong/TFM on approval).
+   Output: steering notes including the lane decision. No score.
 2. **Lock split** (`session.json`). Context/train, validation,
    calibration slice, locked test. Fingerprint validation ids.
    Output: session. No score.
@@ -52,11 +54,14 @@ reference row, not a lane and not a competitor.
    opt-in for accuracy, both gated single-pass. Record gate
    verdict, shrinkage, seconds. Edge back to features when the
    gate refuses; a refusal is a recorded result, never overridden.
-7. **External lane** (`external`). Named challengers from
-   `references/external.md`: ridge/logistic, HistGradientBoosting,
-   RandomForest/ExtraTrees or ranger, XGBoost, LightGBM,
-   CatBoost, Cubist, RealMLP, EBM, AutoGluon, TabPFN, TabICLv2,
-   Kumo Tabular Small. Same locked split, same or declared
+7. **External lane** (`external`). Tiered challengers from
+   `references/external.md`: core (ridge/logistic, ElasticNet,
+   HistGradientBoosting, RandomForest/ExtraTrees or ranger, SVM,
+   KNN, kernel ridge/GP), strong (XGBoost, LightGBM, CatBoost,
+   Cubist, RealMLP, TabM, ModernNCA, EBM, AutoGluon), TFM
+   (TabPFN, TabICLv2, Kumo Tabular Small). Lane scope follows
+   the framing decision; opt-out records as a failed external
+   record and the ship call is labeled internal-only. Same locked split, same or declared
    feature budget, tuning counted and labeled, seconds recorded,
    skips and failures recorded with reason. No heavy install or
    weight download without user approval, asked once for the

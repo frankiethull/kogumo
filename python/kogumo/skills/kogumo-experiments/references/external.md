@@ -57,28 +57,71 @@ a heavier external only when the steering says so.
   none get added to make the loop easier. The menu is knowledge,
   not a dependency list.
 
-## Challenger menu
+## Opt in or out, decided at framing
 
-Run what the budget and the project allow: at minimum one
-linear, one tree ensemble, and, when approved and feasible, one
-tabular foundation model. Regression and classification variants
-exist for most entries; Cubist is regression only.
+The external lane is an agent/user decision made at the framing
+node and recorded on the session as a steering note, one of:
 
-| challenger | route | license and weights |
-|---|---|---|
-| ridge / logistic | Python scikit-learn `Ridge`, `LogisticRegression`; R `glmnet` | scikit-learn BSD-3-Clause; glmnet GPL-2. No weights. |
-| HistGradientBoosting | Python scikit-learn `HistGradientBoostingRegressor` / `HistGradientBoostingClassifier`; R: no direct equivalent, use XGBoost/LightGBM/ranger | BSD-3-Clause. No weights. |
-| RandomForest / ExtraTrees | Python scikit-learn; R `ranger` (random forest) | scikit-learn BSD-3-Clause; ranger GPL-3. No weights. |
-| XGBoost | Python `xgboost`, R `xgboost` (CRAN) | Apache-2.0. No weights. |
-| LightGBM | Python `lightgbm`, R `lightgbm` (CRAN) | MIT. No weights. |
-| CatBoost | Python `catboost`; R `catboost` (not on CRAN, project binaries) | Apache-2.0. No weights. Native categorical handling is a feature-budget difference; declare it. |
-| Cubist | R `Cubist` (`cubist()`), regression only | GPL-3, including the imported RuleQuest C code. No weights. Copyleft: fine to run and compare, do not vendor into Apache-2.0 code. |
-| RealMLP | Python `pytabkit` (`RealMLP_TD_Regressor`, `RealMLP_TD_Classifier`) | Apache-2.0. No pretrained weights, trains on the table. Tuned defaults by design; label it. |
-| EBM | Python `interpret` (`ExplainableBoostingRegressor`, `ExplainableBoostingClassifier`); R `interpret` | MIT. No weights. Glass-box GAM; the interpretability challenger. |
-| AutoGluon | Python `autogluon.tabular` (`TabularPredictor`) | Apache-2.0 for AutoGluon itself; it trains and stacks other models, some with their own licenses, and its foundation-model presets pull external weights. Record preset, time limit, and member models; a stacked AutoML run is a budget line, not one experiment. |
-| TabPFN | Python `tabpfn` (`TabPFNRegressor`, `TabPFNClassifier`) | Code Apache-2.0. Weights are licensed separately: TabPFN-2.5 and later weights are non-commercial (research, evaluation, internal benchmarking; no commercial or production use, no hosted service) and download is gated behind license acceptance; TabPFN-2 weights are Apache-2.0 with an added attribution requirement. State the exact version and weight license in `config`; a non-commercial-weights win is not a shippable win for a commercial user. |
-| TabICLv2 | Python `tabicl` (`TabICLRegressor`, `TabICLClassifier`), v2 checkpoints are the default | BSD-3-Clause, code and checkpoints, commercial use allowed. Checkpoints download on first use. |
-| Kumo Tabular Small | Python `structured-data-models` (`sdm.models.KumoTabular`, `size="small"`) | Code Apache-2.0; weights OpenMDW-1.1, commercial use allowed under that license. Kogumo does not redistribute these weights; they download from NVIDIA's release on first use. About 28M parameters against kogumo's 0.18M to 3.67M; record size and seconds, the comparison is accuracy at very different cost. |
+- `external lane: internal-only` (opted out),
+- `external lane: core` (cheap, commonly installed challengers),
+- `external lane: full` (core plus strong tabular and TFM
+  challengers).
+
+Default proposal when the user has not said: core externals on;
+strong and TFM challengers only when already installed in the
+project, or the user approves the install and any weight
+download. Ask once, naming packages, sizes, and licenses; the
+answer is steering, appended never edited. If externals are
+declined, record the opt-out as a failed `external` record with
+the reason (for example `external-optout`, note "skipped: user
+declined external lane"), and the report labels the ship call
+internal-only, not overall best. An internal-only loop also does
+not test ridge: ridge without the lane is the unfair middle
+ground this design exists to prevent.
+
+## Challenger menu, tiered
+
+Menu shape follows the TabArena accuracy-vs-time Pareto picture:
+TFMs lead on accuracy, tuned trees and RealMLP/TabM are the
+strongest trained models, EBM and CatBoost sit at the fast
+inference end, and cheap classical models anchor the sanity
+floor. Every entry earns its place by Pareto position, distinct
+inductive bias, or cheap sanity floor, stated in one line.
+Regression and classification variants exist unless noted.
+
+### Core externals (cheap, commonly installed)
+
+| challenger | route | why | license and weights |
+|---|---|---|---|
+| ridge / logistic | Python scikit-learn `Ridge`, `LogisticRegression`; R `glmnet` | Linear sanity floor; wins outright on log-linear tables. | scikit-learn BSD-3-Clause; glmnet GPL-2. No weights. |
+| ElasticNet | Python scikit-learn `ElasticNet`, `LogisticRegression` with elastic-net penalty; R `glmnet` | Sparse linear variant for wide, correlated tables. | BSD-3-Clause; glmnet GPL-2. No weights. |
+| HistGradientBoosting | Python scikit-learn; R: use XGBoost/LightGBM/ranger | Fast histogram trees already in sklearn; near-Pareto at zero install cost. | BSD-3-Clause. No weights. |
+| RandomForest / ExtraTrees | Python scikit-learn; R `ranger` | Bagged trees, robust default, strong on small noisy tables. | scikit-learn BSD-3-Clause; ranger GPL-3. No weights. |
+| SVM (RBF) | Python scikit-learn `SVR`, `SVC`; R `e1071` if installed | Kernel margin bias, distinct from trees and linear; strong on small smooth tables. Scaling required; roughly O(n^2) in rows, so skip or subsample past roughly 10k-20k rows and record that. | scikit-learn BSD-3-Clause. No weights. |
+| KNN | Python scikit-learn `KNeighborsRegressor`, `KNeighborsClassifier`; R `class`/`FNN` if installed | Pure locality floor; exposes whether neighbors carry signal at all. Scaling required, degrades in high dimensions. | BSD-3-Clause. No weights. |
+| kernel ridge / Gaussian process | Python scikit-learn `KernelRidge`, `GaussianProcessRegressor` (regression; GP classification exists) | Small-n smooth-function bias with native uncertainty for GP. O(n^3); small tables only, record the row cap. | BSD-3-Clause. No weights. |
+
+### Strong tabular (trained models, install may be needed)
+
+| challenger | route | why | license and weights |
+|---|---|---|---|
+| XGBoost | Python `xgboost`, R `xgboost` (CRAN) | TabArena top-tier tuned trees. | Apache-2.0. No weights. |
+| LightGBM | Python `lightgbm`, R `lightgbm` (CRAN) | Fastest strong boosting; TabArena top-tier after ensembling. | MIT. No weights. |
+| CatBoost | Python `catboost`; R `catboost` (not on CRAN, project binaries) | Best single tuned model on TabArena-v0.1; fast inference end of the Pareto front. Native categorical handling is a feature-budget difference; declare it. | Apache-2.0. No weights. |
+| Cubist | R `Cubist` (`cubist()`), regression only | Rule-plus-linear bias nothing else on the menu has. | GPL-3, including imported RuleQuest C code. No weights. Copyleft: run and compare, do not vendor into Apache-2.0 code. |
+| RealMLP | Python `pytabkit` (`RealMLP_TD_Regressor`, `RealMLP_TD_Classifier`) | Strongest tuned-default MLP; TabArena top-tier trained model. | Apache-2.0. No pretrained weights. Tuned defaults by design; label it. |
+| TabM | Python `pytabkit` (`TabM_D_Regressor`, `TabM_D_Classifier`) | Parameter-efficient MLP ensemble; top TabArena-v0.1 model after ensembling. | Apache-2.0 (pytabkit). No pretrained weights. |
+| ModernNCA | Python via LAMDA-Tabular TALENT; no sklearn-style estimator verified | Deep neighbor-embedding bias; first in classification across TALENT's 300 datasets. Use only when already in the project; do not invent an import. | TALENT MIT. No pretrained weights. |
+| EBM | Python `interpret` (`ExplainableBoostingRegressor`, `ExplainableBoostingClassifier`); R `interpret` | Glass-box GAM at the fast-inference Pareto end; the interpretability challenger. | MIT. No weights. |
+| AutoGluon | Python `autogluon.tabular` (`TabularPredictor`) | Stacked AutoML system reference, not a single model. | Apache-2.0 for AutoGluon itself; member models and foundation presets carry their own licenses and weight downloads. Record preset, time limit, members; it is a budget line, not one experiment. |
+
+### TFM externals (pretrained weights, approval always)
+
+| challenger | route | why | license and weights |
+|---|---|---|---|
+| TabPFN | Python `tabpfn` (`TabPFNRegressor`, `TabPFNClassifier`) | Current TabArena accuracy leader; the bar a TFM claim must clear. | Code Apache-2.0. Weights separate: TabPFN-2.5 and later non-commercial (research, evaluation, internal benchmarking; no commercial/production, no hosted service), download gated by license acceptance; TabPFN-2 weights Apache-2.0 plus attribution. State version and weight license in `config`; a non-commercial-weights win is not a shippable commercial win. |
+| TabICLv2 | Python `tabicl` (`TabICLRegressor`, `TabICLClassifier`), v2 default | Fast end of the TFM Pareto front, commercial-clean. | BSD-3-Clause code and checkpoints. Downloads on first use. |
+| Kumo Tabular Small | Python `structured-data-models` (`sdm.models.KumoTabular`, `size="small"`) | The upstream kogumo is a little sibling of; accuracy at about 28M parameters vs kogumo 0.18M-3.67M, record size and seconds. | Code Apache-2.0; weights OpenMDW-1.1, commercial use allowed under that license. Kogumo does not redistribute these weights; they download from NVIDIA's release on first use. |
 
 Licenses above were checked against project sources when this
 menu was written; licenses change between versions, so re-check
