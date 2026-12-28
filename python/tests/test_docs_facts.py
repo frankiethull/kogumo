@@ -142,3 +142,22 @@ def test_no_vendor_adapter_files():
     for name in (".claude", ".codex", ".cursor", ".gemini",
                  ".opencode", "CLAUDE.md", "GEMINI.md"):
         assert not (ROOT / name).exists(), name
+
+
+def test_no_stale_classification_weights_claims():
+    # Nano classification weights are published; only atto is pending.
+    # A blanket "not published yet" claim in any README is stale.
+    for rel in ("README.md", "python/README.md", "r/README.md"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert "Classification weights are not published" not in text, rel
+        assert "Checkpoints pending" not in text, rel
+
+
+def test_skill_method_names_exist():
+    # Class.method() names in skill tables must be real methods.
+    text = skill_text()
+    for cls_name, method in re.findall(
+            r"`([A-Z][A-Za-z]+)\.([a-z_]+)\(\)`", text):
+        cls = getattr(kogumo, cls_name, None)
+        if cls is not None:
+            assert hasattr(cls, method), f"{cls_name}.{method}"
