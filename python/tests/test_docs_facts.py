@@ -1,0 +1,144 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Docs-facts tests: skill and README claims match shipped code.
+
+The markdown stays prose, not a template; these checks catch a fact
+left behind when the model, the tiers, or the API change. They run
+against the repository checkout and skip in an installed-package
+layout where the canonical skills are not present.
+"""
+import re
+from pathlib import Path
+
+import pytest
+
+import kogumo
+from kogumo.config import (CLS_TIERS, HF_CLASSIFICATION_REPOS,
+                           HF_REPOS, MAX_CLASSES, NUM_QUANTILES,
+                           PUBLISHED_CLS_TIERS, TIERS)
+
+ROOT = Path(__file__).resolve().parents[2]
+SKILLS = ROOT / ".agents" / "skills"
+
+pytestmark = pytest.mark.skipif(
+    not SKILLS.is_dir(),
+    reason="canonical skills not present in this install layout")
+
+
+def skill_dirs():
+    return sorted(p for p in SKILLS.iterdir()
+                  if (p / "SKILL.md").is_file())
+
+
+def skill_text():
+    return "\n".join(
+        p.read_text(encoding="utf-8")
+        for skill in skill_dirs()
+        for p in sorted(skill.rglob("*.md")))
+
+
+def test_skill_frontmatter():
+    for skill in skill_dirs():
+        text = (skill / "SKILL.md").read_text(encoding="utf-8")
+        assert text.startswith("---\n"), skill
+        head = text.split("\n---\n", 1)[0]
+        assert re.search(rf"^name: {skill.name}$", head, re.M), skill
+        description = re.search(r"^description: (.+)$", head, re.M)
+        assert description and len(description.group(1)) >= 80, skill
+
+
+def test_tier_facts_match_config():
+    assert TIERS == ("micro", "nano", "pico", "femto", "atto",
+                     "zepto")
+    tiers_md = (SKILLS / "kogumo-regression" / "references" /
+                "tiers.md").read_text(encoding="utf-8")
+    for tier in TIERS:
+        assert re.search(rf"^\| {tier} \|", tiers_md, re.M), tier
+    experiments = (SKILLS / "kogumo-experiments" /
+                   "SKILL.md").read_text(encoding="utf-8")
+    for tier in TIERS:
+        assert tier in experiments, tier
+    assert NUM_QUANTILES == 99
+    assert "99 quantiles" in experiments
+    assert "0.01 to 0.99" in experiments
+
+
+def test_classification_facts_match_config():
+    assert MAX_CLASSES == 10
+    assert CLS_TIERS == ("nano", "atto")
+    assert PUBLISHED_CLS_TIERS == ("nano",)
+    text = skill_text()
+    assert "2 to 10 labels" in text
+    for repo in HF_CLASSIFICATION_REPOS.values():
+        assert repo in text, repo
+    for repo in HF_REPOS.values():
+        # Regression repos are named by template or explicitly.
+        assert repo in text or \
+            "Nanite-Labs/nanites-kogumo-<tier>-tabular" in text
+
+
+def test_r_api_names_in_skills_are_exported():
+    namespace = (ROOT / "r" / "NAMESPACE").read_text(encoding="utf-8")
+    exported = set(re.findall(r"^export\((kogumo_[a-z_]+)\)",
+                              namespace, re.M))
+    named = set(re.findall(r"`(kogumo_[a-z_]+)\(\)`", skill_text()))
+    assert named, "skills should name R functions"
+    assert named <= exported, named - exported
+
+
+def test_python_api_names_in_skills_exist():
+    text = skill_text()
+    imported = set()
+    for block in re.findall(r"from kogumo import \(([^)]*)\)", text):
+        imported.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", block))
+    for block in re.findall(r"from kogumo import ([A-Za-z_, ]+)",
+                            text):
+        imported.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", block))
+    assert imported, "skills should import from kogumo"
+    missing = {name for name in imported
+               if name not in kogumo.__all__}
+    assert not missing, missing
+    # Backticked CamelCase estimator names must be real exports.
+    named = set(re.findall(r"`([A-Z][A-Za-z]+(?:Regressor|Classifier|"
+                           r"Ensemble|Session|Backend))`", text))
+    assert named <= set(kogumo.__all__), named - set(kogumo.__all__)
+
+
+def test_experiment_harness_names_exist_both_languages():
+    text = (SKILLS / "kogumo-experiments" / "SKILL.md").read_text(
+        encoding="utf-8") + (SKILLS / "kogumo-experiments" /
+                             "references" / "recipes.md").read_text(
+                                 encoding="utf-8")
+    for name in ("start_experiment_session", "record_experiment",
+                 "split_fingerprint", "write_experiment_report",
+                 "experiment_leaderboard", "best_experiment"):
+        assert name in text, name
+        assert name in kogumo.__all__, name
+    namespace = (ROOT / "r" / "NAMESPACE").read_text(encoding="utf-8")
+    for name in ("kogumo_experiment_session",
+                 "kogumo_record_experiment",
+                 "kogumo_split_fingerprint",
+                 "kogumo_experiment_report",
+                 "kogumo_experiment_leaderboard",
+                 "kogumo_best_experiment"):
+        assert name in text, name
+        assert f"export({name})" in namespace, name
+
+
+def test_readme_agent_prompt_commands_exist():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "pip install kogumo" in readme
+    assert "install_skills()" in readme
+    assert "kogumo_install_skills()" in readme
+    assert "kogumo-experiments" in readme
+    for harness in ("Hermes", "Codex", "Claude", "Muse",
+                    "OpenCode"):
+        assert harness in readme, harness
+    assert "install_skills" in kogumo.__all__
+    namespace = (ROOT / "r" / "NAMESPACE").read_text(encoding="utf-8")
+    assert "export(kogumo_install_skills)" in namespace
+
+
+def test_no_vendor_adapter_files():
+    for name in (".claude", ".codex", ".cursor", ".gemini",
+                 ".opencode", "CLAUDE.md", "GEMINI.md"):
+        assert not (ROOT / name).exists(), name

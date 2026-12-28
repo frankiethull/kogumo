@@ -1,3 +1,31 @@
+# kogumo 0.9.0
+
+* Add the experiment loop for agent harnesses, in both languages: a
+  bundled `kogumo-experiments` skill (frame, lock the validation
+  split, dumb baseline, tier sweep, feature-engineering ideas one at
+  a time, self vs hgb gated boosting, tier and boosted ensembles,
+  calibration and conformal intervals or sets, leaderboard,
+  best-experiment report) beside the regression and classification
+  skills, synced into both packages.
+* Add the experiment harness behind it: R
+  `kogumo_experiment_session()`, `kogumo_record_experiment()`,
+  `kogumo_best_experiment()`, `kogumo_experiment_leaderboard()`,
+  `kogumo_experiment_report()`, `kogumo_split_fingerprint()`,
+  `kogumo_add_steering()`; Python mirrors. Sessions lock the split
+  by fingerprint in `session.json`, records scored on other rows are
+  refused, an optional experiment budget is enforced, failures stay
+  on the leaderboard, and `leaderboard.md` plus `report_facts.json`
+  are generated from `experiments.jsonl`. One on-disk schema both
+  languages, proven by a shared fixture with byte-identical
+  leaderboard text. Man pages and NAMESPACE entries for the new
+  functions were hand-edited in roxygen2 style (local roxygen2
+  version differs from the package config).
+* Add docs-facts tests keeping skill and README claims matched to
+  shipped code, and a repeatable QA scenario for the loop under
+  `qa/`. README agent sections name the harnesses (Hermes, Codex,
+  Claude, Muse, OpenCode), give a one-line install prompt, and state
+  the trust facts plainly. No vendor adapter files.
+
 # kogumo 0.8.0
 
 * Add classification helpers for 2 to 10 labels in both languages,

@@ -52,12 +52,22 @@ forward pass. Classification uses the upstream 10-class head for 2 to
   `README.md`. Pure R torch, no Python, no reticulate.
 - `README.md` at the root is the landing page: tier table, install
   and examples for both languages, parity table.
-- `.agents/skills/kogumo-regression/` and
-  `.agents/skills/kogumo-classification/` are the usage-facing skills
+- `.agents/skills/kogumo-regression/`,
+  `.agents/skills/kogumo-classification/`, and
+  `.agents/skills/kogumo-experiments/` are the usage-facing skills
   that teach an agent harness how to solve regression and
-  classification problems with kogumo. They are product surfaces, not
-  maintainer documentation. Maintainer procedures belong in this file,
-  not in the skills.
+  classification problems with kogumo and how to run the full
+  experiment loop (locked split, baseline, tier sweep, features,
+  self vs hgb gated boosting, ensembles, conformal, best-experiment
+  report). They are product surfaces, not maintainer documentation.
+  Maintainer procedures belong in this file, not in the skills.
+- The experiment harness (`python/kogumo/experiments.py`,
+  `r/R/experiments.R`) is parity surface: same on-disk schema
+  (`session.json`, `experiments.jsonl`), same leaderboard text,
+  proven by the shared fixture in both test trees. Docs-facts tests
+  (`python/tests/test_docs_facts.py`) keep skill and README claims
+  (tiers, quantiles, label cap, HF repos, API names) matched to
+  code; keep them green when facts change.
 
 ## The parity rule
 
@@ -107,8 +117,9 @@ the metarepo and the easiest thing to break.
 
 ## The skill and its copies
 
-- Canonical skill sources: `.agents/skills/kogumo-regression/` and
-  `.agents/skills/kogumo-classification/`. Edit only there.
+- Canonical skill sources: `.agents/skills/kogumo-regression/`,
+  `.agents/skills/kogumo-classification/`, and
+  `.agents/skills/kogumo-experiments/`. Edit only there.
 - Committed generated copies ship inside both installed packages under
   `python/kogumo/skills/` and `r/inst/skills/`. Copies are committed because
   subdirectory installs (`pip install` with `subdirectory=python`,

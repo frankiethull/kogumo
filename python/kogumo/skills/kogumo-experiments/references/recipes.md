@@ -127,6 +127,13 @@ print("best:", facts["best"]["name"],
 # Only now: score the winning setup once on the locked test rows.
 ```
 
+The functional forms work on a session directory directly:
+`record_experiment()`, `best_experiment()`,
+`experiment_leaderboard()`, `write_experiment_report()`, and
+`add_steering()` in Python; `kogumo_record_experiment()`,
+`kogumo_best_experiment()`, `kogumo_experiment_leaderboard()`,
+`kogumo_experiment_report()`, and `kogumo_add_steering()` in R.
+
 Feature ideas slot in as their own `timed(...)` calls with
 `kind="features"`, transforming X inside the training fold only
 and applying the fitted transform to validation.
