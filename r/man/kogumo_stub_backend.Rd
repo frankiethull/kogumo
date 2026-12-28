@@ -14,7 +14,7 @@ A backend function.
 }
 \description{
 Deterministic stand-in for tests, examples, and wiring the
-helper surface without a checkpoint download.
-Not a foundation model; do not report its numbers as
+helper surface without a checkpoint download. Not a foundation
+model; do not report its numbers as
 kogumo performance.
 }

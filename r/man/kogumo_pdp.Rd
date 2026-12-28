@@ -23,10 +23,10 @@ kogumo_ale(object, data, feature, n_bins = 10)
 values can reduce the number of bins actually used.}
 }
 \value{
-\code{kogumo_pdp()}: a frame with \code{grid}, \code{pred_median} (mean
+\code{kogumo_pdp()}: a \code{kogumo_pdp} frame with \code{grid}, \code{pred_median} (mean
 predicted median at that grid value), \code{pred_mean} (mean over
 rows of the quantile mean), and \code{interval_width} (mean
-q090 minus q010 width). \code{kogumo_ale()}: a frame with
+q090 minus q010 width). \code{kogumo_ale()}: a \code{kogumo_ale} frame with
 \code{bin_center}, \code{effect} (centered accumulated effect on the
 predicted median), and \code{n} rows per bin. Tibbles when tibble
 is available, data frames otherwise.

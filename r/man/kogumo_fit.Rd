@@ -2,9 +2,9 @@
 % Please edit documentation in R/fit.R
 \name{kogumo_fit}
 \alias{kogumo_fit}
+\alias{kogumo_use}
 \alias{kogumo_fit.default}
 \alias{kogumo_fit.formula}
-\alias{kogumo_use}
 \title{Fit a kogumo model on context data}
 \usage{
 kogumo_fit(x, ...)
