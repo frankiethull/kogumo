@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for the vendored hgb.cpp core and tree residual option."""
 import pickle
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -118,3 +120,26 @@ def test_residual_boosting_bad_string():
         ResidualBoostingRegressor(
             estimator=_ColumnZero(), residual_estimator="xgb"
         ).fit(X, y)
+
+
+def test_package_imports_without_hgb_extension():
+    # Simulate a source install with no compiled extension: the
+    # package must import, and only HGB use raises, clearly.
+    code = (
+        "import sys; sys.modules['kogumo._hgb'] = None\n"
+        "import numpy as np\n"
+        "import kogumo\n"
+        "assert kogumo.HGBRegressor is not None\n"
+        "try:\n"
+        "    kogumo.HGBRegressor().fit(np.zeros((10, 2)),"
+        " np.zeros(10))\n"
+        "except ImportError as exc:\n"
+        "    assert 'compiled extension is missing' in str(exc)\n"
+        "else:\n"
+        "    raise AssertionError('expected ImportError')\n"
+        "print('ok')\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert "ok" in result.stdout

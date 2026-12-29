@@ -31,7 +31,7 @@ import torch
 from sklearn.base import BaseEstimator, RegressorMixin
 from sklearn.utils.validation import check_is_fitted
 
-from kogumo.config import HF_REPOS, TIERS
+from kogumo.config import HF_REPOS, HF_REVISIONS, TIERS
 from kogumo.model import NanoKumoTabular
 
 # Recommended context caps per tier (see python/README.md). Zepto and
@@ -151,6 +151,13 @@ class KogumoRegressor(RegressorMixin, BaseEstimator):
         Number of labeled rows kept as context after capping.
     device_ : str
         Resolved torch device.
+    model_ : NanoKumoTabular
+        The loaded torch module, cached after first use. Pickling a
+        fitted estimator therefore carries the module and its
+        weights; for joblib persistence across machines or torch
+        versions, prefer storing the constructor parameters plus
+        the context data and refitting, which reloads the pinned
+        checkpoint.
     """
 
     def __init__(
@@ -212,7 +219,8 @@ class KogumoRegressor(RegressorMixin, BaseEstimator):
             )
         else:
             model = NanoKumoTabular.from_pretrained(
-                HF_REPOS[self.tier], "model.pt", config=self.tier, device=device
+                HF_REPOS[self.tier], "model.pt", config=self.tier,
+                revision=HF_REVISIONS[self.tier], device=device
             )
         model.eval()
         self.model_ = model

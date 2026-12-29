@@ -326,11 +326,16 @@ print.kogumo_experiment_session <- function(x, ...) {
 #' Record one experiment in a session log
 #'
 #' `score` is the primary metric on the locked validation rows and
-#' is required for `status = "success"`; failed experiments record
-#' no score and stay on the leaderboard. A `fingerprint` that
-#' differs from the session's locked split is refused, as are
-#' duplicate names and records beyond the session budget. Mirrors
-#' Python `record_experiment()`.
+#' is required for `status = "success"`, as is `fingerprint` (pass
+#' `kogumo_split_fingerprint(validation_ids)` for the rows the
+#' score was computed on); a missing or differing fingerprint is
+#' refused, so a successful record is always verified against the
+#' locked split. Failed experiments record no score, may omit
+#' `fingerprint`, and are then written with
+#' `split_fingerprint = NULL` and `fingerprint_verified = FALSE`
+#' instead of being stamped with the locked fingerprint. Duplicate
+#' names and records beyond the session budget are refused.
+#' Mirrors Python `record_experiment()`.
 #'
 #' @param session A `kogumo_experiment_session` or session directory.
 #' @param name Unique experiment name.
@@ -344,7 +349,8 @@ print.kogumo_experiment_session <- function(x, ...) {
 #' @param seconds Wall-clock seconds the experiment took.
 #' @param note Free-text note; for failures, what went wrong.
 #' @param fingerprint Split fingerprint the experiment was scored
-#'   on, checked against the locked split when supplied.
+#'   on. Required for `status = "success"`; checked against the
+#'   locked split whenever supplied.
 #' @return The record as written, invisibly.
 #' @export
 kogumo_record_experiment <- function(session, name, kind,
@@ -374,6 +380,12 @@ kogumo_record_experiment <- function(session, name, kind,
         !is.finite(score)) {
       stop("a successful experiment needs a finite score")
     }
+    if (is.null(fingerprint)) {
+      stop("a successful experiment needs fingerprint = ",
+           "kogumo_split_fingerprint(validation_ids) for the ",
+           "rows it was scored on; refusing to record an ",
+           "unverified score on this leaderboard")
+    }
   } else if (!is.null(score)) {
     stop("a failed experiment records no score")
   }
@@ -402,7 +414,8 @@ kogumo_record_experiment <- function(session, name, kind,
     config = config,
     seconds = seconds,
     note = as.character(note),
-    split_fingerprint = locked$split_fingerprint
+    split_fingerprint = fingerprint,
+    fingerprint_verified = !is.null(fingerprint)
   )
   cat(.kogumo_json_write(record), "\n",
       file = file.path(dir, "experiments.jsonl"), append = TRUE)
@@ -492,7 +505,13 @@ kogumo_experiment_leaderboard <- function(session) {
         "| %d | %s | %s | %.6f | %s | %s |",
         rank, record$name, record$kind, record$score,
         fmt_seconds(record),
-        if (record$score == best_score) "best" else ""))
+        if (rank == 1L) {
+          "best"
+        } else if (record$score == best_score) {
+          "tied"
+        } else {
+          ""
+        }))
     }
   }
   for (record in failed) {
@@ -565,6 +584,12 @@ kogumo_experiment_report <- function(session) {
     n_experiments = length(records),
     n_success = length(ranked),
     n_failed = length(records) - length(ranked),
+    # Records written before fingerprint verification was
+    # mandatory have no fingerprint_verified field; they count as
+    # unverified, as do failed records recorded without one.
+    n_unverified_fingerprint = sum(vapply(
+      records, function(r) !isTRUE(r$fingerprint_verified),
+      logical(1))),
     max_experiments = locked$max_experiments,
     steering = locked$steering %||% list(),
     baseline = baseline,

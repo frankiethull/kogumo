@@ -8,9 +8,11 @@ models; it enforces the bookkeeping an honest experiment loop needs:
   primary metric, its direction, and a fingerprint of the validation
   row ids, fixed before the first experiment runs;
 - ``experiments.jsonl``, one JSON record per experiment, where a
-  record whose split fingerprint differs from the session's is
-  refused, duplicate names are refused, and an optional experiment
-  budget is enforced;
+  successful record must carry the session's split fingerprint
+  (a missing or differing fingerprint is refused), duplicate names
+  are refused, and an optional experiment budget is enforced.
+  Failed records may omit the fingerprint; they are then written
+  unverified, never stamped with the locked fingerprint;
 - ``leaderboard.md`` and ``report_facts.json`` generated from the
   log, so every number in a report is computed here, not retyped by
   whoever (or whatever agent) writes the prose around it.
@@ -198,11 +200,16 @@ def record_experiment(session, name, *, kind, score=None, metrics=None,
     """Append one experiment record to a session log.
 
     ``score`` is the primary metric on the locked validation rows
-    and is required for ``status="success"``; failed experiments
-    record ``score=None`` and stay on the leaderboard. A
-    ``fingerprint`` that differs from the session's locked split is
-    refused, as are duplicate names and records beyond the session
-    budget. Returns the record as written.
+    and is required for ``status="success"``, as is ``fingerprint``
+    (pass ``split_fingerprint(validation_ids)`` for the rows the
+    score was computed on); a missing or differing fingerprint is
+    refused, so a successful record is always verified against the
+    locked split. Failed experiments record ``score=None``, may
+    omit ``fingerprint``, and are then written with
+    ``split_fingerprint=None`` and ``fingerprint_verified=False``
+    instead of being stamped with the locked fingerprint.
+    Duplicate names and records beyond the session budget are
+    refused. Returns the record as written.
     """
     directory = _resolve_dir(session)
     locked = _read_session(directory)
@@ -223,6 +230,12 @@ def record_experiment(session, name, *, kind, score=None, metrics=None,
             raise ValueError(
                 "a successful experiment needs a finite score")
         score = float(score)
+        if fingerprint is None:
+            raise ValueError(
+                "a successful experiment needs fingerprint="
+                "split_fingerprint(validation_ids) for the rows it "
+                "was scored on; refusing to record an unverified "
+                "score on this leaderboard")
     elif score is not None:
         raise ValueError("a failed experiment records score=None")
     if seconds is not None:
@@ -248,7 +261,8 @@ def record_experiment(session, name, *, kind, score=None, metrics=None,
         "config": _jsonable(config or {}, "config"),
         "seconds": seconds,
         "note": str(note),
-        "split_fingerprint": locked["split_fingerprint"],
+        "split_fingerprint": fingerprint,
+        "fingerprint_verified": fingerprint is not None,
     }
     with (directory / LOG_FILE).open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(record, sort_keys=True) + "\n")
@@ -290,7 +304,8 @@ def experiment_leaderboard(session) -> str:
     locked = _read_session(directory)
     records = _read_records(directory)
     ranked = _ranked(locked, records)
-    failed = [r for r in records if r not in ranked]
+    ranked_names = {r["name"] for r in ranked}
+    failed = [r for r in records if r["name"] not in ranked_names]
     direction = "lower is better" if locked["direction"] == "lower" \
         else "higher is better"
     lines = [
@@ -306,7 +321,8 @@ def experiment_leaderboard(session) -> str:
     for rank, record in enumerate(ranked, 1):
         seconds = "" if record.get("seconds") is None \
             else f"{record['seconds']:.1f}"
-        flag = "best" if record["score"] == best_score else ""
+        flag = ("best" if rank == 1 else
+                "tied" if record["score"] == best_score else "")
         lines.append(
             f"| {rank} | {record['name']} | {record['kind']} | "
             f"{_fmt_score(record['score'])} | {seconds} | {flag} |")
@@ -360,6 +376,12 @@ def write_experiment_report(session) -> dict:
         "n_experiments": len(records),
         "n_success": len(ranked),
         "n_failed": len(records) - len(ranked),
+        # Records written before fingerprint verification was
+        # mandatory have no fingerprint_verified field; they count
+        # as unverified, as do failed records recorded without one.
+        "n_unverified_fingerprint": sum(
+            1 for r in records
+            if not r.get("fingerprint_verified")),
         "max_experiments": locked.get("max_experiments"),
         "steering": locked.get("steering", []),
         "baseline": baseline,
@@ -376,7 +398,8 @@ def write_experiment_report(session) -> dict:
         "failed": [
             {"name": r["name"], "kind": r["kind"],
              "note": r.get("note", "")}
-            for r in records if r not in ranked
+            for r in records
+            if r["name"] not in {x["name"] for x in ranked}
         ],
     }
     (directory / LEADERBOARD_FILE).write_text(

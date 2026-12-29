@@ -269,7 +269,7 @@ kogumo_cell_embedding <- torch::nn_module(
     cat_mask_grouped <- matrix(categorical_mask[as.integer(index)],
                                nrow = n_col)
     freq <- torch::torch_where(
-      torch::torch_tensor(cat_mask_grouped)$unsqueeze(3L),
+      torch::torch_tensor(cat_mask_grouped, device = x$device)$unsqueeze(3L),
       self$cat_freq$unsqueeze(1L)$expand(
         c(n_col, self$group_size, self$num_frequencies)),
       self$num_freq$unsqueeze(1L)$expand(
@@ -281,7 +281,7 @@ kogumo_cell_embedding <- torch::nn_module(
                                 dim = 5L)
     # Projection weights per column/group: [C, G, D, 2F]
     weight <- torch::torch_where(
-      torch::torch_tensor(cat_mask_grouped)$unsqueeze(3L)$unsqueeze(4L),
+      torch::torch_tensor(cat_mask_grouped, device = x$device)$unsqueeze(3L)$unsqueeze(4L),
       self$cat_lin$weight$unsqueeze(1L)$unsqueeze(1L)$expand(
         c(n_col, self$group_size, self$channels,
           2L * self$num_frequencies)),
@@ -290,7 +290,7 @@ kogumo_cell_embedding <- torch::nn_module(
           2L * self$num_frequencies))
     )
     bias <- torch::torch_where(
-      torch::torch_tensor(cat_mask_grouped)$unsqueeze(3L),
+      torch::torch_tensor(cat_mask_grouped, device = x$device)$unsqueeze(3L),
       self$cat_lin$bias$unsqueeze(1L)$unsqueeze(1L)$expand(
         c(n_col, self$group_size, self$channels)),
       self$num_lin$bias$unsqueeze(1L)$unsqueeze(1L)$expand(

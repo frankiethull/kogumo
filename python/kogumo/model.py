@@ -36,7 +36,8 @@ from sdm.models.kumo.tabular.model import _KumoTabular
 from sdm.models.kumo.tabular.recipe import default_recipe as _upstream_recipe
 
 from kogumo.config import (DEFAULT_CONFIG, HF_CLASSIFICATION_REPOS,
-                           HF_CLASSIFICATION_REVISIONS, MAX_CLASSES,
+                           HF_CLASSIFICATION_REVISIONS, HF_REPOS,
+                           HF_REVISIONS, MAX_CLASSES,
                            MODEL_KWARGS_NANO, NUM_QUANTILES)
 
 QUANTILE_LEVELS = torch.linspace(0.01, 0.99, NUM_QUANTILES)
@@ -155,8 +156,15 @@ class NanoKumoTabular(ICLModel):
         huggingface_hub), infers the tier config from checkpoint
         metadata when ``config`` is not given, and returns an
         eval-mode model. ``model.safetensors`` and ``model.pt`` are
-        both accepted.
+        both accepted. A published tier repo with no explicit
+        ``revision`` downloads at its pinned revision
+        (``HF_REVISIONS``).
         """
+        if revision is None:
+            for tier, repo in HF_REPOS.items():
+                if repo_id == repo:
+                    revision = HF_REVISIONS[tier]
+                    break
         path = _hf_download(repo_id, filename, revision, local_only)
         _, metadata = _load_checkpoint_state(path)
         cfg = config or metadata.get("config") or DEFAULT_CONFIG

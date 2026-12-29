@@ -19,7 +19,7 @@ from sklearn.preprocessing import StandardScaler
 
 from kogumo import (CaruanaEnsemble, ConformalRegressor,
                     KogumoRegressor, ResidualBoostingRegressor,
-                    start_experiment_session)
+                    split_fingerprint, start_experiment_session)
 
 # X, y, row_ids: numeric features, target, stable row ids.
 # Temporal or grouped data: replace this shuffle with a blocked or
@@ -37,6 +37,9 @@ session = start_experiment_session(
     direction="lower", validation_ids=row_ids[val_idx],
     max_experiments=25,
     steering=["mode: user problem; accuracy first"])
+# Every successful record must carry this fingerprint; the harness
+# refuses a missing or mismatched one.
+fp = split_fingerprint(row_ids[val_idx])
 
 
 def rmse(pred):
@@ -53,7 +56,8 @@ def timed(name, kind, make_pred, config):
                        seconds=time.time() - start, config=config)
         raise
     session.record(name, kind=kind, score=rmse(pred),
-                   seconds=time.time() - start, config=config)
+                   seconds=time.time() - start, config=config,
+                   fingerprint=fp)
     return pred
 
 
@@ -126,7 +130,8 @@ for label, residual in (("self", None), ("hgb", "hgb")):
         seconds=time.time() - start,
         config={"tier": "atto", "residual": label,
                 "gate": bool(boosted.gate_.boost),
-                "shrinkage": float(boosted.shrinkage_)})
+                "shrinkage": float(boosted.shrinkage_)},
+        fingerprint=fp)
 
 # Ensemble: tiers plus boosted member plus ridge, Caruana on OOF.
 # Budget warning: a boosted member inside Caruana multiplies cost
@@ -152,7 +157,8 @@ session.record(
     score=rmse(ensemble.predict(X_val)),
     seconds=time.time() - start,
     config={"weights": {k: float(v)
-                        for k, v in ensemble.weights_.items()}})
+                        for k, v in ensemble.weights_.items()}},
+    fingerprint=fp)
 
 # Conformal intervals on the winning setup, calibration held out
 # inside the wrapper, coverage and width on validation. The
@@ -170,7 +176,7 @@ session.record(
     metrics={"coverage80": float(np.mean((y_val >= lo)
                                          & (y_val <= hi))),
              "width80": float(np.mean(hi - lo))},
-    config={"alpha": 0.2, "method": "cqr"})
+    config={"alpha": 0.2, "method": "cqr"}, fingerprint=fp)
 
 facts = session.write_report()
 print(session.leaderboard())
@@ -200,7 +206,8 @@ and applying the fitted transform to validation.
 from kogumo import (CalibratedClassifier, CaruanaClassifier,
                     ConformalClassifier, KogumoClassifier,
                     LogOddsBoostingClassifier, classification_metrics,
-                    log_loss, start_experiment_session)
+                    log_loss, split_fingerprint,
+                    start_experiment_session)
 
 # y_train / y_val are 0-based integer codes here (encode string or
 # 1-based labels first, e.g. with encode_labels); the prior and the
@@ -209,11 +216,13 @@ session = start_experiment_session(
     "experiments/cls1", task="classification", metric="log_loss",
     direction="lower", validation_ids=row_ids[val_idx],
     max_experiments=25)
+fp = split_fingerprint(row_ids[val_idx])
 
 prior = np.bincount(y_train, minlength=len(np.unique(y_train)))
 prior = prior / prior.sum()
 session.record("prior-baseline", kind="baseline",
-               score=log_loss(y_val, np.tile(prior, (len(y_val), 1))))
+               score=log_loss(y_val, np.tile(prior, (len(y_val), 1))),
+               fingerprint=fp)
 
 # External lane: logistic regression is a challenger, not a
 # baseline. Same rows, scaler fit on train only.
@@ -228,7 +237,7 @@ session.record(
     score=log_loss(y_val, logit.predict_proba(X_val)),
     config={"estimator": "LogisticRegression",
             "features": "same as internal",
-            "tuning": "default C, untuned"})
+            "tuning": "default C, untuned"}, fingerprint=fp)
 
 nano = KogumoClassifier(tier="nano", num_estimators=8,
                         random_state=0)  # published weights
@@ -238,7 +247,7 @@ metrics = {k: v for k, v in
            if v == v}  # drop NaN (class absent from validation)
 session.record("nano", kind="tier", score=log_loss(y_val, proba),
                metrics=metrics,
-               config={"tier": "nano", "seed": 0})
+               config={"tier": "nano", "seed": 0}, fingerprint=fp)
 
 for label in ("self", "hgb"):
     boosted = LogOddsBoostingClassifier(
@@ -249,7 +258,7 @@ for label in ("self", "hgb"):
                    score=log_loss(
                        y_val, boosted.predict_proba(X_val)),
                    config={"residual": label,
-                           "gate": boosted.gate_})
+                           "gate": boosted.gate_}, fingerprint=fp)
 
 ensemble = CaruanaClassifier(
     [("nano", KogumoClassifier(tier="nano", num_estimators=8,
@@ -262,7 +271,8 @@ ensemble = CaruanaClassifier(
 session.record("ensemble", kind="ensemble",
                score=log_loss(y_val,
                               ensemble.predict_proba(X_val)),
-               config={"weights": ensemble.weights_})
+               config={"weights": ensemble.weights_},
+               fingerprint=fp)
 
 calibrated = CalibratedClassifier(
     estimator=KogumoClassifier(tier="nano", num_estimators=8,
@@ -271,7 +281,7 @@ calibrated = CalibratedClassifier(
 session.record("nano-calibrated", kind="conformal",
                score=log_loss(
                    y_val, calibrated.predict_proba(X_val)),
-               config={"calibration": "auto"})
+               config={"calibration": "auto"}, fingerprint=fp)
 
 sets = ConformalClassifier(
     estimator=KogumoClassifier(tier="nano", num_estimators=8,
@@ -284,7 +294,7 @@ session.record(
     metrics={"coverage90": float(np.mean(
                  membership[np.arange(len(y_val)), y_val])),
              "mean_set_size": float(membership.sum(axis=1).mean())},
-    config={"alpha": 0.1, "method": "raps"})
+    config={"alpha": 0.1, "method": "raps"}, fingerprint=fp)
 
 facts = session.write_report()
 print(session.leaderboard())
@@ -303,12 +313,16 @@ session <- kogumo_experiment_session(
   direction = "lower", validation_ids = val_ids,
   max_experiments = 25,
   steering = "mode: user problem; accuracy first")
+# Every successful record must carry this fingerprint; the harness
+# refuses a missing or mismatched one.
+fp <- kogumo_split_fingerprint(val_ids)
 
 rmse <- function(pred) sqrt(mean((pred - y_val)^2))
 
 kogumo_record_experiment(
   session, "median-baseline", kind = "baseline",
-  score = rmse(rep(median(y_train), length(y_val))))
+  score = rmse(rep(median(y_train), length(y_val))),
+  fingerprint = fp)
 
 fits <- list()
 for (tier in c("zepto", "atto", "nano", "micro")) {
@@ -320,7 +334,8 @@ for (tier in c("zepto", "atto", "nano", "micro")) {
     session, tier, kind = "tier",
     score = rmse(predict(fit, new_data = x_val, type = "median")),
     seconds = proc.time()[["elapsed"]] - start,
-    config = list(tier = tier, num_estimators = 8, seed = 0))
+    config = list(tier = tier, num_estimators = 8, seed = 0),
+    fingerprint = fp)
 }
 
 for (residual in c("self", "hgb")) {
@@ -332,7 +347,8 @@ for (residual in c("self", "hgb")) {
                          type = "median")),
     config = list(tier = "atto", residual = residual,
                   active = boosted$active,
-                  shrinkage = boosted$shrinkage))
+                  shrinkage = boosted$shrinkage),
+    fingerprint = fp)
 }
 
 ensemble <- kogumo_ensemble(fits[c("atto", "zepto", "micro")],
@@ -341,7 +357,8 @@ kogumo_record_experiment(
   session, "ensemble", kind = "ensemble",
   score = rmse(predict(ensemble, new_data = x_val,
                        type = "median")),
-  config = list(weights = kogumo_weights(ensemble)$weight))
+  config = list(weights = kogumo_weights(ensemble)$weight),
+  fingerprint = fp)
 
 conformal <- kogumo_conformal(fits$atto, alpha = 0.2,
                               method = "cqr", seed = 0)
@@ -355,7 +372,7 @@ kogumo_record_experiment(
                       y_val <= interval$.pred_upper),
     width80 = mean(interval$.pred_upper -
                    interval$.pred_lower)),
-  config = list(alpha = 0.2, method = "cqr"))
+  config = list(alpha = 0.2, method = "cqr"), fingerprint = fp)
 
 # External lane in R: glmnet ridge/logistic and ranger are
 # challengers (kind = "external"), never baseline rows. Guard on
@@ -371,7 +388,8 @@ if (requireNamespace("glmnet", quietly = TRUE)) {
     score = rmse(pred),
     config = list(estimator = "glmnet ridge",
                   features = "same as internal",
-                  tuning = "fixed lambda, untuned"))
+                  tuning = "fixed lambda, untuned"),
+    fingerprint = fp)
 } else {
   kogumo_record_experiment(
     session, "ridge-external", kind = "external",

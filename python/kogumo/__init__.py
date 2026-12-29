@@ -3,6 +3,7 @@
 from kogumo.config import (CLS_TIERS, DEFAULT_CONFIG,
                            HF_CLASSIFICATION_REPOS,
                            HF_CLASSIFICATION_REVISIONS, HF_REPOS,
+                           HF_REVISIONS,
                            PUBLISHED_CLS_TIERS,
                            MAX_CLASSES, MODEL_KWARGS_NANO,
                            NUM_QUANTILES, TIERS, count_params,
@@ -51,7 +52,8 @@ from kogumo.experiments import (ExperimentSession, add_steering,
                                 write_experiment_report)
 from kogumo.skills import install_skills, skills_path
 
-__all__ = ["DEFAULT_CONFIG", "HF_REPOS", "HF_CLASSIFICATION_REPOS",
+__all__ = ["DEFAULT_CONFIG", "HF_REPOS", "HF_REVISIONS",
+           "HF_CLASSIFICATION_REPOS",
            "HF_CLASSIFICATION_REVISIONS", "PUBLISHED_CLS_TIERS",
            "MODEL_KWARGS_NANO", "NUM_QUANTILES", "TIERS",
            "MAX_CLASSES", "CLS_TIERS", "count_params", "count_params_cls",

@@ -174,7 +174,18 @@ def test_no_stale_classification_weights_claims():
         text = (ROOT / rel).read_text(encoding="utf-8")
         for phrase in stale:
             assert phrase not in text, (rel, phrase)
-    # Both pinned revisions are the shipped facts.
+    # Regression revisions are pinned for every tier.
+    from kogumo.config import HF_REVISIONS, TIERS as _TIERS
+    assert set(HF_REVISIONS) == set(_TIERS)
+    assert HF_REVISIONS == {
+        "micro": "19595291f1c447f54a47909b4115b6d1f111b110",
+        "nano": "89b3e69390dc0ab2a56d6f3000cd6a50ce9933b3",
+        "pico": "d66351fba8f9294ffc7533be38a245f021bb0193",
+        "femto": "3052052eea41102e09d11cce074c1bc2485a4806",
+        "atto": "43725c69beb4fdc325d7ddd0a6eaa498865cfc1c",
+        "zepto": "25b2114fcfa333e30c80b9aa09bc0ed00ce04702",
+    }
+    # Both pinned classification revisions are the shipped facts.
     from kogumo.config import HF_CLASSIFICATION_REVISIONS
     assert HF_CLASSIFICATION_REVISIONS == {
         "nano": "f1d69d8a2162b9ded55a21c81706a005ace433a4",

@@ -41,8 +41,11 @@ leaves the machine.
 Fixed, because changing them breaks the comparison:
 
 - The validation rows and the primary metric, locked and
-  fingerprinted before experiment one. A record scored on other
-  rows is refused by the harness; do not work around the refusal.
+  fingerprinted before experiment one. Every successful record
+  must pass `fingerprint=split_fingerprint(validation_ids)`
+  (Python) or `fingerprint = kogumo_split_fingerprint(val_ids)`
+  (R); a missing or mismatched fingerprint is refused by the
+  harness. Do not work around the refusal.
 - The dumb baseline runs first, on the same rows. It is the
   reference, not a competitor; ridge and logistic are external
   challengers (kind `external`), never baseline rows.
