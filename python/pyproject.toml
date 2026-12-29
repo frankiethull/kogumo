@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kogumo"
-version = "1.9.0"
+version = "1.10.0"
 description = "Kogumo: nano-scale tabular foundation models for regression and classification up to 10 labels (micro 3.67M to zepto 0.18M params, in-context learning)"
 readme = "README.md"
 requires-python = ">=3.11"
