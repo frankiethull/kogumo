@@ -70,6 +70,17 @@ TIERS = tuple(MODEL_KWARGS_NANO)
 HF_REPOS = {
     tier: f"Nanite-Labs/nanites-kogumo-{tier}-tabular" for tier in TIERS
 }
+# Regression checkpoints download at these pinned revisions, the
+# same discipline classification already had: a re-pushed repo
+# cannot silently swap the weights a release was tested with.
+HF_REVISIONS = {
+    "micro": "19595291f1c447f54a47909b4115b6d1f111b110",
+    "nano": "89b3e69390dc0ab2a56d6f3000cd6a50ce9933b3",
+    "pico": "d66351fba8f9294ffc7533be38a245f021bb0193",
+    "femto": "3052052eea41102e09d11cce074c1bc2485a4806",
+    "atto": "43725c69beb4fdc325d7ddd0a6eaa498865cfc1c",
+    "zepto": "25b2114fcfa333e30c80b9aa09bc0ed00ce04702",
+}
 
 DEFAULT_CONFIG = "micro"
 NUM_QUANTILES = 99  # q001..q099 == levels 0.01..0.99 (upstream: 999 @ 0.001..0.999)
