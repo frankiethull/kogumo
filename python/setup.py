@@ -13,7 +13,6 @@ are serial; the core is deterministic either way and results do not
 depend on thread count. No -march=native: wheels must run on
 machines other than the builder's.
 """
-import platform
 import sys
 
 from setuptools import Extension, setup
@@ -32,7 +31,6 @@ class HgbBuildExt(build_ext):
                     ext.extra_compile_args.append("-fopenmp")
                     ext.extra_link_args = ["-fopenmp"]
                 # Darwin: serial fallback, see module docstring.
-            _ = platform.machine()
         super().build_extensions()
 
 
