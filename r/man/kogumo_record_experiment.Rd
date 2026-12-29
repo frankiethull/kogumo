@@ -39,16 +39,22 @@ seed, and so on).}
 \item{note}{Free-text note; for failures, what went wrong.}
 
 \item{fingerprint}{Split fingerprint the experiment was scored
-on, checked against the locked split when supplied.}
+on. Required for \code{status = "success"}; checked against the
+locked split whenever supplied.}
 }
 \value{
 The record as written, invisibly.
 }
 \description{
 \code{score} is the primary metric on the locked validation rows and
-is required for \code{status = "success"}; failed experiments record
-no score and stay on the leaderboard. A \code{fingerprint} that
-differs from the session's locked split is refused, as are
-duplicate names and records beyond the session budget. Mirrors
-Python \code{record_experiment()}.
+is required for \code{status = "success"}, as is \code{fingerprint} (pass
+\code{kogumo_split_fingerprint(validation_ids)} for the rows the
+score was computed on); a missing or differing fingerprint is
+refused, so a successful record is always verified against the
+locked split. Failed experiments record no score, may omit
+\code{fingerprint}, and are then written with
+\code{split_fingerprint = NULL} and \code{fingerprint_verified = FALSE}
+instead of being stamped with the locked fingerprint. Duplicate
+names and records beyond the session budget are refused.
+Mirrors Python \code{record_experiment()}.
 }
