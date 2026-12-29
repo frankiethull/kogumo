@@ -1,13 +1,14 @@
-# Parked replacement for .github/workflows/publish.yml with a
-# cleaned header. To adopt it:
-#   git mv .github/publish.yml .github/workflows/publish.yml
+# Replacement for .github/workflows/publish.yml once the compiled
+# hgb.cpp extension ships. The nobu token cannot push workflow
+# files, so this lives outside workflows/ until Frank moves it:
+#   git mv .github/publish-cibuildwheel.yml .github/workflows/publish.yml
 name: Publish to PyPI
 
 # Trusted publishing (OIDC): no API token stored anywhere.
 # One-time setup on PyPI: pending trusted publisher with project
 # "kogumo", owner "frankiethull", repository "kogumo", workflow
 # "publish.yml", environment "pypi". Then tag a release, e.g.
-# v1.10.0, matching python/pyproject.toml.
+# v1.6.0, matching python/pyproject.toml.
 
 on:
   push:
