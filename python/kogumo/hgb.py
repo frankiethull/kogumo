@@ -32,14 +32,29 @@ from __future__ import annotations
 import numpy as np
 from sklearn.base import BaseEstimator, ClassifierMixin, RegressorMixin
 
+# The compiled extension is optional at import time: a source
+# install without a C++17 toolchain must not make the whole package
+# unusable. The clear error surfaces only when an HGB estimator (or
+# hgb residual boosting, which fits one) is actually used.
 try:
     from kogumo import _hgb
-except ImportError as exc:  # pragma: no cover - broken install
-    raise ImportError(
-        "kogumo._hgb compiled extension is missing. Reinstall kogumo "
-        "from a wheel, or build from source with a C++17 compiler "
-        "available."
-    ) from exc
+except ImportError as exc:  # pragma: no cover - missing extension
+    _hgb = None
+    _HGB_IMPORT_ERROR = exc
+else:
+    _HGB_IMPORT_ERROR = None
+
+
+def _require_hgb():
+    if _hgb is None:
+        raise ImportError(
+            "kogumo._hgb compiled extension is missing, so HGB "
+            "estimators and hgb residual boosting are unavailable. "
+            "Reinstall kogumo from a wheel, or build from source "
+            "with a C++17 compiler available. The rest of kogumo "
+            "works without it."
+        ) from _HGB_IMPORT_ERROR
+    return _hgb
 
 
 def _as_float_matrix(X, name="X"):
@@ -134,8 +149,9 @@ class HGBRegressor(RegressorMixin, BaseEstimator):
             if offset_arr.shape[0] != X_arr.shape[0] or not np.all(
                     np.isfinite(offset_arr)):
                 raise ValueError("init_offset must be finite, len(X)")
-        state = _hgb.fit(X_arr, y_arr, self._params_tuple(),
-                         weight_arr, offset_arr)
+        state = _require_hgb().fit(X_arr, y_arr,
+                                   self._params_tuple(),
+                                   weight_arr, offset_arr)
         # Store as numpy arrays so the fitted model pickles cleanly.
         self.model_state_ = {
             "init": float(state["init"]),
@@ -156,6 +172,21 @@ class HGBRegressor(RegressorMixin, BaseEstimator):
                 for tree in state["trees"]
             ],
         }
+        # Serialized predict state, built once here instead of on
+        # every predict call.
+        self._predict_state_ = {
+            "init": self.model_state_["init"],
+            "n_features": self.model_state_["n_features"],
+            "thresholds": [
+                t.tolist()
+                for t in self.model_state_["thresholds"]
+            ],
+            "trees": [
+                {key: values.tolist()
+                 for key, values in tree.items()}
+                for tree in self.model_state_["trees"]
+            ],
+        }
         self.n_trees_ = len(self.model_state_["trees"])
         self.n_features_in_ = int(X_arr.shape[1])
         if names is not None:
@@ -171,19 +202,26 @@ class HGBRegressor(RegressorMixin, BaseEstimator):
                 f"X has {X_arr.shape[1]} features, fit saw "
                 f"{self.n_features_in_}"
             )
-        state = {
-            "init": self.model_state_["init"],
-            "n_features": self.model_state_["n_features"],
-            "thresholds": [
-                t.tolist() for t in self.model_state_["thresholds"]
-            ],
-            "trees": [
-                {key: values.tolist() for key, values in tree.items()}
-                for tree in self.model_state_["trees"]
-            ],
-        }
+        state = getattr(self, "_predict_state_", None)
+        if state is None:
+            # Model pickled before the cache existed: build it once.
+            state = {
+                "init": self.model_state_["init"],
+                "n_features": self.model_state_["n_features"],
+                "thresholds": [
+                    t.tolist()
+                    for t in self.model_state_["thresholds"]
+                ],
+                "trees": [
+                    {key: values.tolist()
+                     for key, values in tree.items()}
+                    for tree in self.model_state_["trees"]
+                ],
+            }
+            self._predict_state_ = state
         return np.asarray(
-            _hgb.predict(state, X_arr, self._params_tuple()),
+            _require_hgb().predict(state, X_arr,
+                                   self._params_tuple()),
             dtype=np.float64,
         )
 
