@@ -21,7 +21,7 @@ kogumo_download_weights(
 Path to the cached safetensors file, invisibly.
 }
 \description{
-Classification downloads exist for nano and atto (pinned
-revisions). Classification and regression weights cache in
-separate files.
+Classification downloads exist for nano and atto. Both tasks
+download at pinned revisions; classification and regression
+weights cache in separate files.
 }
