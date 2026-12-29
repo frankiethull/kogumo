@@ -68,6 +68,16 @@ kogumo_config <- function(tier = "micro") {
   cfg$classification_published <- tier %in% cfg$cls_tiers
   cfg$quantile_levels <- seq(0.01, 0.99, by = 0.01)
   cfg$hf_repo <- sprintf("Nanite-Labs/nanites-kogumo-%s-tabular", tier)
+  # Regression checkpoints download at these pinned revisions,
+  # mirroring Python HF_REVISIONS.
+  cfg$hf_revision <- switch(
+    tier,
+    micro = "19595291f1c447f54a47909b4115b6d1f111b110",
+    nano = "89b3e69390dc0ab2a56d6f3000cd6a50ce9933b3",
+    pico = "d66351fba8f9294ffc7533be38a245f021bb0193",
+    femto = "3052052eea41102e09d11cce074c1bc2485a4806",
+    atto = "43725c69beb4fdc325d7ddd0a6eaa498865cfc1c",
+    zepto = "25b2114fcfa333e30c80b9aa09bc0ed00ce04702")
   cfg
 }
 
