@@ -2,9 +2,42 @@
 
 Python package changes, newest first. The R package records the
 same releases in `r/NEWS.md`; both packages version together in
-lockstep features, with independent version numbers.
+lockstep features, with independent version numbers. Each release
+header below names the paired version in the other language.
 
-## 1.9.0
+## 1.10.0 (pairs with R 0.11.0)
+
+* Audit fixes, both languages. Experiment harness: a successful
+  record must now carry the split fingerprint it was scored on
+  (`fingerprint=split_fingerprint(validation_ids)` in Python,
+  `fingerprint = kogumo_split_fingerprint(val_ids)` in R); missing
+  or mismatched fingerprints are refused instead of the record
+  being stamped with the locked fingerprint. Failed records may
+  omit it and are written unverified
+  (`fingerprint_verified = false`); report facts expose
+  `n_unverified_fingerprint`, and pre-change logs count as
+  unverified. Leaderboard ties flag only rank 1 as best, later
+  equal scores as tied. Skill recipes pass the fingerprint on
+  every successful record.
+* Regression checkpoints download at pinned Hugging Face revisions
+  for all six tiers (`HF_REVISIONS` in Python, `hf_revision` in R
+  config), matching the classification discipline; a re-pushed
+  repo cannot silently swap weights.
+* Python: the compiled hgb extension is optional at import time,
+  so a source install without a C++17 toolchain still imports the
+  package; HGB estimators and hgb residual boosting raise a clear
+  error only when used. HGB predict reuses serialized state cached
+  at fit instead of re-serializing the forest per call.
+* R: cell-embedding mask tensors are built on the input device,
+  so the backbone no longer assumes CPU in `torch_where`.
+* Repository: `SECURITY.md` added; push/PR CI for both languages
+  (Python tests, R tests plus R CMD check, dependency license
+  report and advisory vulnerability scan) parked at
+  `.github/ci.yml` pending adoption into `.github/workflows/`,
+  alongside a header-cleaned parked publish workflow. Backbone
+  parity remains gated on local weights and is not proven by CI.
+
+## 1.9.0 (pairs with R 0.10.0)
 
 * Estimator-count parity cleanup, both languages. R `kogumo_oof()`
   now defaults to 8 estimators, matching `kogumo_use()` and the
