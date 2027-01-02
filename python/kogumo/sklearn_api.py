@@ -36,7 +36,7 @@ from kogumo.model import NanoKumoTabular
 
 # Recommended context caps per tier (see python/README.md). Zepto and
 # atto were benchmarked at larger contexts than the other tiers.
-_CONTEXT_CAPS = {"zepto": 8192, "atto": 16384}
+_CONTEXT_CAPS = {"zepto": 8192, "atto": 16384, "nano-v1.5": 16384}
 _DEFAULT_CONTEXT_CAP = 4096
 _QUERY_CHUNK = 1024
 
@@ -127,7 +127,7 @@ class KogumoRegressor(RegressorMixin, BaseEstimator):
         Number of recipe estimators averaged per prediction.
     context_size : int or None, default=None
         Maximum labeled rows kept as in-context examples. None uses the
-        per-tier recommended cap (zepto 8192, atto 16384, others 4096).
+        per-tier recommended cap (zepto 8192, atto and nano-v1.5 16384, others 4096).
         When fit data exceeds the cap, the most recent rows (last rows
         in the order given) are kept.
     device : str or None, default=None

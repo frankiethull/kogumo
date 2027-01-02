@@ -27,7 +27,7 @@ forward pass. Classification uses the upstream 10-class head for 2 to
   rows become context for in-context learning, no parameters train.
   `use` is the honest verb and leads in docs; `fit` exists for
   scikit-learn and R convention.
-- Six tiers, largest to smallest: micro (3.67M), nano (2.22M), pico
+- Seven tiers, largest to smallest: micro (3.67M), nano (2.22M), nano-v1.5 (2.22M, retrain), pico
   (0.72M), femto (0.40M), atto (0.35M, distilled, sits between femto
   and zepto), zepto (0.18M, distilled). Checkpoint repos are
   `Nanite-Labs/nanites-kogumo-<tier>-tabular` on Hugging Face.

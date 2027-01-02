@@ -5,6 +5,22 @@ same releases in `r/NEWS.md`; both packages version together in
 lockstep features, with independent version numbers. Each release
 header below names the paired version in the other language.
 
+## 1.11.0 (pairs with R 0.12.0)
+
+* New `nano-v1.5` regression tier, both languages: a nano-backbone
+  retrain (stage-1 lr 1e-3; stage-2 rows to 16384, heavy-tailed
+  targets restored, more missingness variability), registered
+  alongside `nano`, which is unchanged. Geo-mean RMSE vs
+  RandomForest-default on the TabArena regression subset (13
+  datasets, 222 splits, card-reported): 0.935 at the comparable
+  e4/ctx4096 protocol, 0.929 at e8/ctx4096 (the shipped-default
+  profile; nano v1 scores 0.938 there), 0.907 at 8 estimators
+  with context 16384, which is
+  also its per-tier context cap in both languages. Repo
+  `Nanite-Labs/nanites-kogumo-nano-v1.5-tabular` downloads at the
+  pinned revision like every other tier. Regression only;
+  classification tiers remain nano and atto.
+
 ## 1.10.0 (pairs with R 0.11.0)
 
 * Audit fixes, both languages. Experiment harness: a successful

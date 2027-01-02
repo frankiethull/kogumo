@@ -31,7 +31,7 @@ Python:
 from kogumo import KogumoRegressor, TIERS
 
 model = KogumoRegressor(
-    tier="atto",            # micro nano pico femto atto zepto
+    tier="atto",            # micro nano nano-v1.5 pico femto atto zepto
     num_estimators=8,       # recipe variants averaged
     context_size=None,      # None: per-tier cap (atto 16384)
     random_state=0,

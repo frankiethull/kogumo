@@ -23,7 +23,7 @@ np.savetxt(os.path.join(out_dir, "fixture_x.csv"), x, delimiter=",",
            fmt="%.9g")
 np.savetxt(os.path.join(out_dir, "fixture_y.csv"), y, delimiter=",",
            fmt="%.9g")
-for tier in ["zepto", "atto", "pico", "femto", "nano", "micro"]:
+for tier in ["zepto", "atto", "pico", "femto", "nano", "nano-v1.5", "micro"]:
     model = build_regressor(tier)
     model.eval()
     ckpt = torch.load(os.path.join(ckpt_dir, f"{tier}.pt"),
