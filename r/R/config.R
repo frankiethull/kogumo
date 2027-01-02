@@ -14,6 +14,11 @@
                group_size = 3L, num_frequencies = 16L,
                num_readout_tokens = 3L, icl_channels = 192L,
                num_icl_layers = 6L, num_icl_heads = 6L, params_m = 2.22),
+  `nano-v1.5` = list(cell_channels = 64L, num_embedding_layers = 3L,
+               num_embedding_heads = 4L, num_inducing_points = 64L,
+               group_size = 3L, num_frequencies = 16L,
+               num_readout_tokens = 3L, icl_channels = 192L,
+               num_icl_layers = 6L, num_icl_heads = 6L, params_m = 2.22),
   pico  = list(cell_channels = 48L, num_embedding_layers = 2L,
                num_embedding_heads = 4L, num_inducing_points = 48L,
                group_size = 3L, num_frequencies = 12L,
@@ -74,6 +79,7 @@ kogumo_config <- function(tier = "micro") {
     tier,
     micro = "19595291f1c447f54a47909b4115b6d1f111b110",
     nano = "89b3e69390dc0ab2a56d6f3000cd6a50ce9933b3",
+    `nano-v1.5` = "64a6116546f515d3ed640e0423e3687e993b0d56",
     pico = "d66351fba8f9294ffc7533be38a245f021bb0193",
     femto = "3052052eea41102e09d11cce074c1bc2485a4806",
     atto = "43725c69beb4fdc325d7ddd0a6eaa498865cfc1c",
@@ -93,5 +99,5 @@ kogumo_config <- function(tier = "micro") {
     }
     return(as.integer(context_size))
   }
-  switch(tier, zepto = 8192L, atto = 16384L, 4096L)
+  switch(tier, zepto = 8192L, atto = 16384L, `nano-v1.5` = 16384L, 4096L)
 }

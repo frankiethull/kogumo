@@ -15,6 +15,7 @@ instantiating _KumoTabular (reg99 column).
 Tier ladder:
   micro  3.67M  (pretrained + TabArena-evaluated)
   nano   2.22M  (pretrained + TabArena-evaluated)
+  nano-v1.5 2.22M  (nano retrain: lr1e-3 + long-row/variability diet; same backbone)
   pico   0.72M  (pretrained + TabArena-evaluated)
   femto  0.40M  (pretrained + TabArena-evaluated, plain, no distillation)
   atto   0.35M  (pretrained with nano-teacher distillation + benchmarked)
@@ -44,6 +45,7 @@ _PICO = dict(
 MODEL_KWARGS_NANO: dict[str, dict[str, int | None]] = {
     "micro": _MICRO,
     "nano": _NANO,
+    "nano-v1.5": dict(_NANO),  # 2.22M (retrain alias; separate pinned repo weights)
     "pico": _PICO,
     "femto": dict(
         cell_channels=32, num_embedding_layers=2, num_embedding_heads=2,
@@ -76,6 +78,7 @@ HF_REPOS = {
 HF_REVISIONS = {
     "micro": "19595291f1c447f54a47909b4115b6d1f111b110",
     "nano": "89b3e69390dc0ab2a56d6f3000cd6a50ce9933b3",
+    "nano-v1.5": "64a6116546f515d3ed640e0423e3687e993b0d56",
     "pico": "d66351fba8f9294ffc7533be38a245f021bb0193",
     "femto": "3052052eea41102e09d11cce074c1bc2485a4806",
     "atto": "43725c69beb4fdc325d7ddd0a6eaa498865cfc1c",

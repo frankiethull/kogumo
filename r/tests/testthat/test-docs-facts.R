@@ -18,7 +18,7 @@ test_that("bundled skills exist with frontmatter", {
 
 test_that("tier and classification facts match config", {
   expect_equal(kogumo_tiers(),
-               c("micro", "nano", "pico", "femto", "atto", "zepto"))
+               c("micro", "nano", "nano-v1.5", "pico", "femto", "atto", "zepto"))
   cfg <- kogumo_config("atto")
   expect_equal(cfg$num_quantiles, 99L)
   expect_equal(cfg$max_classes, 10L)
@@ -33,6 +33,7 @@ test_that("tier and classification facts match config", {
   expected_revisions <- c(
     micro = "19595291f1c447f54a47909b4115b6d1f111b110",
     nano = "89b3e69390dc0ab2a56d6f3000cd6a50ce9933b3",
+    `nano-v1.5` = "64a6116546f515d3ed640e0423e3687e993b0d56",
     pico = "d66351fba8f9294ffc7533be38a245f021bb0193",
     femto = "3052052eea41102e09d11cce074c1bc2485a4806",
     atto = "43725c69beb4fdc325d7ddd0a6eaa498865cfc1c",

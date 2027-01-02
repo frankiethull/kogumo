@@ -13,7 +13,7 @@ def test_param_counts():
     assert 3e6 < count_params("micro") < 4.5e6
     assert 0.1e6 < count_params("zepto") < 0.3e6
     assert 0.3e6 < count_params("atto") < 0.4e6
-    assert TIERS == ("micro", "nano", "pico", "femto", "atto", "zepto")
+    assert TIERS == ("micro", "nano", "nano-v1.5", "pico", "femto", "atto", "zepto")
     assert HF_REPOS["atto"] == "Nanite-Labs/nanites-kogumo-atto-tabular"
     assert len(QUANTILE_COLUMNS) == 99
 

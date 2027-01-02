@@ -39,6 +39,7 @@ vs RandomForest-default, lower is better, RF = 1.000.
 |---|---|---|---|
 | micro | 3.67M | 0.942 | 10/13 wins |
 | nano | 2.22M | 0.943 | 10/13 wins |
+| nano-v1.5 | 2.22M | 0.935 | 10/13 wins (0.907 at 8 estimators, context 16384) |
 | pico | 0.72M | 0.974 | 8/13 wins |
 | femto | 0.40M | 1.017 | 7/13 wins |
 | atto (distilled) | 0.35M | 0.985 | 0.948 at recommended 8 estimators, context 16384 |
@@ -119,7 +120,7 @@ Full backbone and inference recipe in native R torch, plus
 fine-tuning with optional teacher distillation, Caruana ensemble
 selection, gated residual boosting, and CQR and Mondrian conformal
 calibration. Weights load as safetensors, published on
-Hugging Face for all six tiers and downloaded and cached on first
+Hugging Face for all seven tiers and downloaded and cached on first
 use; weights_path is an optional local override. First use of torch
 downloads libtorch via `torch::install_torch()`.
 

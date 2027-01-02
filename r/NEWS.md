@@ -12,8 +12,14 @@
   unverified. Leaderboard ties flag only rank 1 as best, later
   equal scores as tied. Skill recipes pass the fingerprint on
   every successful record.
+* `nano-v1.5` tier registered in Python and R (nano-backbone
+  retrain: lr 1e-3, long-row/variability stage-2 diet; geo vs RF
+  0.935 at the comparable protocol, 0.907 at 8 estimators/ctx16384,
+  which is also its per-tier context cap). Repo
+  `Nanite-Labs/nanites-kogumo-nano-v1.5-tabular` downloads at the
+  pinned revision like every other tier.
 * Regression checkpoints download at pinned Hugging Face revisions
-  for all six tiers (`HF_REVISIONS` in Python, `hf_revision` in R
+  for all seven tiers (`HF_REVISIONS` in Python, `hf_revision` in R
   config), matching the classification discipline; a re-pushed
   repo cannot silently swap weights.
 * Python: the compiled hgb extension is optional at import time,

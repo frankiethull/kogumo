@@ -5,13 +5,13 @@ Nano-scale tabular foundation models for **regression** and
 (arXiv:2611.23001) down to **0.18M to 3.67M parameters**. Regression
 tiers predict 99 quantiles in a single in-context forward pass, no
 per-dataset training. Nano and atto classification weights are
-published and download by default. Tiers: **micro** (3.67M) · **nano** (2.22M) ·
+published and download by default. Tiers: **micro** (3.67M) · **nano** (2.22M) · **nano-v1.5** (2.22M, retrain) ·
 **pico** (0.72M) · **femto** (0.40M) · **atto** (0.35M, distilled) ·
 **zepto** (0.18M, distilled).
 
 Code Apache-2.0 (see `LICENSE`). Checkpoints Apache-2.0, hosted at
 [nanite-labs on Hugging Face](https://huggingface.co/Nanite-Labs)
-(`nanites-kogumo-micro-tabular`, `nanites-kogumo-nano-tabular`,
+(`nanites-kogumo-micro-tabular`, `nanites-kogumo-nano-tabular`, `nanites-kogumo-nano-v1.5-tabular`,
 `nanites-kogumo-pico-tabular`, `nanites-kogumo-femto-tabular`,
 `nanites-kogumo-atto-tabular`, `nanites-kogumo-zepto-tabular`).
 Full experiments/tradeoffs: whitepaper in the development repo.
@@ -90,7 +90,7 @@ q = model.predict_quantiles(X_test)    # [n_test, 99], levels 0.01..0.99
 X may be a pandas DataFrame or a numpy array, numerical columns only,
 NaN in X allowed. Weights download from Hugging Face on first use and
 cache locally; pass `checkpoint="path/to/model.pt"` for a local file.
-Context is capped per tier (zepto 8192 rows, atto 16384, others 4096,
+Context is capped per tier (zepto 8192 rows, atto and nano-v1.5 16384, others 4096,
 most recent rows kept), override with `context_size=`. See
 `examples/quickstart.py` for a complete runnable version (diabetes
 dataset).
@@ -579,6 +579,7 @@ Geo-mean RMSE ratio vs RandomForest-default (lower is better; RF = 1.000):
 |---|---|---|---|---|
 | micro | 3.67M | **0.942** | 10/13 | 46s + 32s |
 | nano | 2.22M | **0.943** | 10/13 | 45s + 31s |
+| nano-v1.5 | 2.22M | **0.935** | 10/13 | 40s + 29s |
 | pico | 0.72M | 0.974 | 8/13 | 32s + 18s |
 | femto | 0.40M | 1.017 | 7/13 | 27s + 12s |
 | atto (distilled) | 0.35M | 0.985 (0.948 @8est/ctx16384) | 7/13 (10/13 @rec. config) | 85s + 36s @rec. config |
