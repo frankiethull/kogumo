@@ -9,9 +9,13 @@ test_that("backbone matches Python fixture for every tier", {
   x <- as.matrix(read.csv(file.path(td, "fixture_x.csv"),
                           header = FALSE))
   y <- scan(file.path(td, "fixture_y.csv"), sep = ",", quiet = TRUE)
-  for (tier in kogumo_tiers()) {
+  tiers <- Filter(
+    function(tier) file.exists(file.path(
+      weights_dir, paste0(tier, ".safetensors"))),
+    kogumo_tiers())
+  skip_if(length(tiers) == 0L, "no tier weights in KOGUMO_WEIGHTS_DIR")
+  for (tier in tiers) {
     path <- file.path(weights_dir, paste0(tier, ".safetensors"))
-    skip_if_not(file.exists(path))
     model <- kogumo_model(tier)
     state <- safetensors::safe_load_file(path, framework = "torch")
     kogumo:::.kogumo_load_state(model, state)
