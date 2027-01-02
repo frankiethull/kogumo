@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 import torch
 
-from kogumo import HF_REPOS, TIERS, NanoKumoTabular, count_params
+from kogumo import HF_REPOS, HF_REVISIONS, TIERS, NanoKumoTabular, count_params
 from kogumo.model import QUANTILE_COLUMNS, build_regressor, pinball_loss
 
 
@@ -16,6 +16,17 @@ def test_param_counts():
     assert TIERS == ("micro", "nano", "nano-v1.5", "pico", "femto", "atto", "zepto")
     assert HF_REPOS["atto"] == "Nanite-Labs/nanites-kogumo-atto-tabular"
     assert len(QUANTILE_COLUMNS) == 99
+
+
+def test_nano_v15_tier_registration():
+    from kogumo.sklearn_api import _CONTEXT_CAPS
+
+    assert HF_REPOS["nano-v1.5"] == (
+        "Nanite-Labs/nanites-kogumo-nano-v1.5-tabular")
+    assert HF_REVISIONS["nano-v1.5"] == (
+        "75051c943774bf9d87074ba5faac1d48c514ed72")
+    assert _CONTEXT_CAPS["nano-v1.5"] == 16384
+    assert count_params("nano-v1.5") == count_params("nano")
 
 
 def test_pinball_perfect_is_zero():
