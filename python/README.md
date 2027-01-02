@@ -579,7 +579,7 @@ Geo-mean RMSE ratio vs RandomForest-default (lower is better; RF = 1.000):
 |---|---|---|---|---|
 | micro | 3.67M | **0.942** | 10/13 | 46s + 32s |
 | nano | 2.22M | **0.943** | 10/13 | 45s + 31s |
-| nano-v1.5 | 2.22M | **0.935** | 10/13 | 40s + 29s |
+| nano-v1.5 | 2.22M | **0.935** (0.929 @8est/ctx4096, 0.907 @8est/ctx16384) | 10/13 (12/13 @ctx16384) | 40s + 29s |
 | pico | 0.72M | 0.974 | 8/13 | 32s + 18s |
 | femto | 0.40M | 1.017 | 7/13 | 27s + 12s |
 | atto (distilled) | 0.35M | 0.985 (0.948 @8est/ctx16384) | 7/13 (10/13 @rec. config) | 85s + 36s @rec. config |

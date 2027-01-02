@@ -39,7 +39,7 @@ vs RandomForest-default, lower is better, RF = 1.000.
 |---|---|---|---|
 | micro | 3.67M | 0.942 | 10/13 wins |
 | nano | 2.22M | 0.943 | 10/13 wins |
-| nano-v1.5 | 2.22M | 0.935 | 10/13 wins (0.907 at 8 estimators, context 16384) |
+| nano-v1.5 | 2.22M | 0.935 | 10/13 wins (0.929 at 8 estimators, context 4096; 0.907 at context 16384, 12/13) |
 | pico | 0.72M | 0.974 | 8/13 wins |
 | femto | 0.40M | 1.017 | 7/13 wins |
 | atto (distilled) | 0.35M | 0.985 | 0.948 at recommended 8 estimators, context 16384 |

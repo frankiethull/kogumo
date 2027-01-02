@@ -10,7 +10,7 @@ instead (`checkpoint=` in Python, `weights_path=` in R).
 |---|---|---|---|---|
 | micro | 3.67M | 4096 | 0.942 | most accurate, 10/13 wins |
 | nano | 2.22M | 4096 | 0.943 | near micro, 10/13 wins |
-| nano-v1.5 | 2.22M | 16384 | 0.935 | nano retrain (lr 1e-3, long-row diet), 10/13 wins; 0.907 at e8/ctx16384 |
+| nano-v1.5 | 2.22M | 16384 | 0.935 | nano retrain (lr 1e-3, long-row diet), 10/13 wins; 0.929 at e8/ctx4096, 0.907 at e8/ctx16384 (12/13) |
 | pico | 0.72M | 4096 | 0.974 | 8/13 wins |
 | femto | 0.40M | 4096 | 1.017 | plain, no distillation, 7/13 wins |
 | atto | 0.35M | 16384 | 0.985 | distilled; 0.948 at recommended config |

@@ -13,7 +13,9 @@ header below names the paired version in the other language.
   alongside `nano`, which is unchanged. Geo-mean RMSE vs
   RandomForest-default on the TabArena regression subset (13
   datasets, 222 splits, card-reported): 0.935 at the comparable
-  protocol, 0.907 at 8 estimators with context 16384, which is
+  e4/ctx4096 protocol, 0.929 at e8/ctx4096 (the shipped-default
+  profile; nano v1 scores 0.938 there), 0.907 at 8 estimators
+  with context 16384, which is
   also its per-tier context cap in both languages. Repo
   `Nanite-Labs/nanites-kogumo-nano-v1.5-tabular` downloads at the
   pinned revision like every other tier. Regression only;
