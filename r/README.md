@@ -2,7 +2,8 @@
 
 A suite of little Kumo tabular foundation models, in pure R.
 
-Six regression tiers, micro (3.67M) to zepto (0.18M), predicting 99
+Seven regression tiers, micro (3.67M) to zepto (0.18M), including
+the nano-v1.5 retrain (regression only), predicting 99
 quantiles in one in-context pass, plus classification helpers for 2 to
 10 labels, nano and atto classification weights published and
 downloading by default. Full translation to the
@@ -17,7 +18,7 @@ Complete and parity-tested against the Python implementation:
 - Backbone: grouped Fourier cell embedding, interleaved induced
   column attention and row attention with readout tokens, ICL
   transformer with length-aware query scaling, 99-quantile head.
-  All six tiers, including the pico row projection.
+  All seven tiers, including the pico row projection.
 - Inference recipe in native R: drop constant columns, standardize,
   per-estimator choice of identity, Yeo-Johnson power, robust scale,
   or rank Gaussian, sigma clipping, sign flips, latin column
@@ -51,7 +52,7 @@ inst/testdata and tools/make_parity_fixture.py; the test runs when
 KOGUMO_WEIGHTS_DIR points at converted safetensors checkpoints.
 
 Regression weights: safetensors files are published on Hugging Face
-for all six tiers (model.safetensors in each Nanite-Labs repo,
+for all seven tiers (model.safetensors in each Nanite-Labs repo,
 converted from the Python model.pt checkpoints) and are downloaded and
 cached on first use. Pass weights_path only to use a local file
 instead. Nano and atto classification weights are published the

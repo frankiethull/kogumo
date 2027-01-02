@@ -1,6 +1,6 @@
 ---
 name: kogumo-experiments
-description: Run a full experiment loop with kogumo in Python or R and report the best experiment: frame the task, lock the validation split, dumb baseline, internal lane (tier sweep, feature-engineering ideas one at a time, self vs hgb gated boosting, tier and boosted ensembles, calibration and conformal intervals or sets) against an external lane of named challengers (ridge, tree ensembles, RealMLP, EBM, TabPFN, TabICLv2, Kumo Tabular Small) under fairness rules, leaderboard, and a facts-backed report. Use when the user wants kogumo configurations compared, a QA or R&D sweep over tiers and setups, or the best kogumo experiment found for a table rather than a single fit. Covers regression (six tiers, 99 quantiles) and classification (2 to 10 labels, nano and atto published).
+description: Run a full experiment loop with kogumo in Python or R and report the best experiment: frame the task, lock the validation split, dumb baseline, internal lane (tier sweep, feature-engineering ideas one at a time, self vs hgb gated boosting, tier and boosted ensembles, calibration and conformal intervals or sets) against an external lane of named challengers (ridge, tree ensembles, RealMLP, EBM, TabPFN, TabICLv2, Kumo Tabular Small) under fairness rules, leaderboard, and a facts-backed report. Use when the user wants kogumo configurations compared, a QA or R&D sweep over tiers and setups, or the best kogumo experiment found for a table rather than a single fit. Covers regression (seven tiers, 99 quantiles) and classification (2 to 10 labels, nano and atto published).
 ---
 
 # Running the kogumo experiment loop
@@ -23,8 +23,8 @@ before writing the report. For a
 single fit instead of a search, use the `kogumo-regression` or
 `kogumo-classification` skill; this loop builds on both.
 
-Facts that bound the search: regression has six tiers, micro
-(3.67M), nano (2.22M), pico (0.72M), femto (0.40M), atto (0.35M,
+Facts that bound the search: regression has seven tiers, micro
+(3.67M), nano (2.22M), nano-v1.5 (2.22M, retrain), pico (0.72M), femto (0.40M), atto (0.35M,
 distilled, the recommended starting tier), zepto (0.18M, distilled), each
 predicting 99 quantiles at levels 0.01 to 0.99. Classification
 supports 2 to 10 labels on a 10-class head; nano and atto

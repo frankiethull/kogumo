@@ -1,3 +1,17 @@
+# kogumo 0.12.0 (pairs with Python 1.11.0)
+
+* New `nano-v1.5` regression tier, both languages: a nano-backbone
+  retrain (stage-1 lr 1e-3; stage-2 rows to 16384, heavy-tailed
+  targets restored, more missingness variability), registered
+  alongside `nano`, which is unchanged. Geo-mean RMSE vs
+  RandomForest-default on the TabArena regression subset (13
+  datasets, 222 splits, card-reported): 0.935 at the comparable
+  protocol, 0.907 at 8 estimators with context 16384, which is
+  also its per-tier context cap in both languages. Repo
+  `Nanite-Labs/nanites-kogumo-nano-v1.5-tabular` downloads at the
+  pinned revision like every other tier. Regression only;
+  classification tiers remain nano and atto.
+
 # kogumo 0.11.0 (pairs with Python 1.10.0)
 
 * Audit fixes, both languages. Experiment harness: a successful
@@ -12,14 +26,8 @@
   unverified. Leaderboard ties flag only rank 1 as best, later
   equal scores as tied. Skill recipes pass the fingerprint on
   every successful record.
-* `nano-v1.5` tier registered in Python and R (nano-backbone
-  retrain: lr 1e-3, long-row/variability stage-2 diet; geo vs RF
-  0.935 at the comparable protocol, 0.907 at 8 estimators/ctx16384,
-  which is also its per-tier context cap). Repo
-  `Nanite-Labs/nanites-kogumo-nano-v1.5-tabular` downloads at the
-  pinned revision like every other tier.
 * Regression checkpoints download at pinned Hugging Face revisions
-  for all seven tiers (`HF_REVISIONS` in Python, `hf_revision` in R
+  for all six tiers (`HF_REVISIONS` in Python, `hf_revision` in R
   config), matching the classification discipline; a re-pushed
   repo cannot silently swap weights.
 * Python: the compiled hgb extension is optional at import time,
